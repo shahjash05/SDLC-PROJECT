@@ -191,6 +191,9 @@ public class TestingService {
             if (!requirement.getProject().getId().equals(projectId)) {
                 throw new DuplicateResourceException("Linked requirement document must belong to the same project.");
             }
+            if (requirement.getType() != DocumentType.PRODUCT_REQUIREMENTS) {
+                throw new DuplicateResourceException("Requirement links must reference a PRODUCT_REQUIREMENTS document.");
+            }
         }
 
         int nextCaseNumber = testCaseRepository.findMaxCaseNumberByProjectId(projectId) + 1;
@@ -284,6 +287,9 @@ public class TestingService {
             if (!requirement.getProject().getId().equals(testCase.getProject().getId())) {
                 throw new DuplicateResourceException("Linked requirement document must belong to the same project.");
             }
+            if (requirement.getType() != DocumentType.PRODUCT_REQUIREMENTS) {
+                throw new DuplicateResourceException("Requirement links must reference a PRODUCT_REQUIREMENTS document.");
+            }
             testCase.setRequirement(requirement);
         } else {
             testCase.setRequirement(null);
@@ -328,6 +334,9 @@ public class TestingService {
                     .orElseThrow(() -> new ResourceNotFoundException("Document", "id", request.requirementId()));
             if (!requirement.getProject().getId().equals(testCase.getProject().getId())) {
                 throw new DuplicateResourceException("Linked requirement document must belong to the same project.");
+            }
+            if (requirement.getType() != DocumentType.PRODUCT_REQUIREMENTS) {
+                throw new DuplicateResourceException("Requirement links must reference a PRODUCT_REQUIREMENTS document.");
             }
             testCase.setRequirement(requirement);
         } else {
@@ -617,6 +626,8 @@ public class TestingService {
             }
             if (testCase == null) {
                 testCase = testExecution.getTestCase();
+            } else if (!testExecution.getTestCase().getId().equals(testCase.getId())) {
+                throw new DuplicateResourceException("Linked test execution must belong to the linked test case.");
             }
         }
 
@@ -725,6 +736,11 @@ public class TestingService {
                     .orElseThrow(() -> new ResourceNotFoundException("TestExecution", "id", request.testExecutionId()));
             if (!testExecution.getProject().getId().equals(defect.getProject().getId())) {
                 throw new DuplicateResourceException("Linked test execution must belong to the same project.");
+            }
+            if (testCase == null) {
+                testCase = testExecution.getTestCase();
+            } else if (!testExecution.getTestCase().getId().equals(testCase.getId())) {
+                throw new DuplicateResourceException("Linked test execution must belong to the linked test case.");
             }
         }
 
@@ -918,11 +934,16 @@ public class TestingService {
             latestExecutionByCaseId.putIfAbsent(exec.getTestCase().getId(), exec);
         }
 
-        // Group defects per test case
+        // Group defects per test case. Execution-derived links support legacy defects
+        // that have an execution but no directly stored test-case reference.
         Map<UUID, List<DefectSummaryDto>> defectsByCaseId = new HashMap<>();
         for (Defect defect : defects) {
-            if (defect.getTestCase() != null) {
-                defectsByCaseId.computeIfAbsent(defect.getTestCase().getId(), k -> new ArrayList<>())
+            TestCase linkedTestCase = defect.getTestCase();
+            if (linkedTestCase == null && defect.getTestExecution() != null) {
+                linkedTestCase = defect.getTestExecution().getTestCase();
+            }
+            if (linkedTestCase != null) {
+                defectsByCaseId.computeIfAbsent(linkedTestCase.getId(), k -> new ArrayList<>())
                         .add(toDefectSummaryDto(defect));
             }
         }

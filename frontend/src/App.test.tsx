@@ -226,4 +226,47 @@ describe('App & Authentication Flow', () => {
       expect(screen.getByText('UP (PostgreSQL 16)')).toBeInTheDocument();
     });
   });
+
+  it('renders two tabs in authentication card (Sign In and Register) and About Us in header', async () => {
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Backend: Connected')).toBeInTheDocument());
+
+    // Verify authentication card contains only Sign In and Register tabs
+    const authCardTabs = screen.getAllByRole('tab');
+    expect(authCardTabs).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Register' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'About Us' })).not.toBeInTheDocument();
+
+    // Verify header includes Authentication, System Health, and About Us
+    const aboutHeaderBtn = screen.getAllByRole('button', { name: /About Us/i })[0];
+    const systemHealthBtn = screen.getAllByRole('button', { name: /System Health/i })[0];
+    const authHeaderBtn = screen.getAllByRole('button', { name: /Authentication/i })[0];
+
+    expect(aboutHeaderBtn).toBeInTheDocument();
+    expect(systemHealthBtn).toBeInTheDocument();
+    expect(authHeaderBtn).toBeInTheDocument();
+
+    // Click About Us in header to view About Us in main content area
+    fireEvent.click(aboutHeaderBtn);
+
+    expect(screen.getByRole('heading', { name: 'About Us' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/We are a team of passionate developers dedicated to making software development more organized, collaborative, and efficient/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Our Collaborative SDLC Management Platform provides a unified workspace to manage every stage of the Software Development Life Cycle/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/By bringing teams, tasks, requirements, and quality assurance together in one place, we aim to simplify project coordination, improve transparency, and encourage better collaboration between developers, team leaders, and reviewers/i)
+    ).toBeInTheDocument();
+
+    // Click Authentication in header to return to auth card
+    fireEvent.click(authHeaderBtn);
+    expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+
+    // Click System Health in header to navigate to diagnostics
+    fireEvent.click(systemHealthBtn);
+    expect(screen.getByText('System Diagnostics & Health Monitoring')).toBeInTheDocument();
+  });
 });

@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   Activity,
   LogOut,
+  Info,
 } from 'lucide-react';
 import './index.css';
 
@@ -69,7 +70,7 @@ function StatusBadge({ state, label }: StatusBadgeProps) {
 function AppContent() {
   const { isAuthenticated, isLoading: authLoading, logout } = useAuth();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [activeTab, setActiveTab] = useState<'workspace' | 'diagnostics'>('workspace');
+  const [activeTab, setActiveTab] = useState<'workspace' | 'diagnostics' | 'about'>('workspace');
 
   // Runtime health check states
   const [health, setHealth] = useState<ApiResponse<HealthStatus> | null>(null);
@@ -180,6 +181,18 @@ function AppContent() {
                 <Activity className="w-3.5 h-3.5" />
                 <span>System Health</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('about')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-medium transition-colors ${
+                  activeTab === 'about'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Info className="w-3.5 h-3.5" />
+                <span>About Us</span>
+              </button>
             </div>
 
             <StatusBadge
@@ -239,6 +252,15 @@ function AppContent() {
           >
             System Health
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('about')}
+            className={`flex-1 py-1.5 rounded font-medium text-center ${
+              activeTab === 'about' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }`}
+          >
+            About Us
+          </button>
         </div>
 
         {/* Offline Warning Notice */}
@@ -285,9 +307,9 @@ function AppContent() {
               <WorkspaceView />
             </div>
           ) : (
-            /* Unauthenticated View: Login / Register Form */
-            <div className="space-y-8">
-              <div className="text-center max-w-md mx-auto space-y-2">
+            /* Unauthenticated View: Authentication Card with Sign In and Register Tabs */
+            <div className="space-y-6">
+              <div className="text-center max-w-md mx-auto space-y-1.5">
                 <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
                   Collaborative SDLC Platform
                 </h1>
@@ -297,15 +319,70 @@ function AppContent() {
               </div>
 
               <div className="flex justify-center">
-                {authMode === 'login' ? (
-                  <LoginForm onSwitchToRegister={() => setAuthMode('register')} />
-                ) : (
-                  <RegisterForm onSwitchToLogin={() => setAuthMode('login')} />
-                )}
+                <div className="bg-white border border-slate-200 rounded-md max-w-md w-full shadow-none overflow-hidden">
+                  {/* Two Tabs: Sign In, Register */}
+                  <div
+                    role="tablist"
+                    aria-label="Authentication tabs"
+                    className="grid grid-cols-2 bg-slate-100/80 p-1 border-b border-slate-200 text-xs font-medium"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      id="auth-tab-login"
+                      aria-controls="auth-panel-login"
+                      aria-selected={authMode === 'login'}
+                      onClick={() => setAuthMode('login')}
+                      className={`py-2 px-2.5 rounded text-center transition-colors ${
+                        authMode === 'login'
+                          ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200/80'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                      }`}
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      id="auth-tab-register"
+                      aria-controls="auth-panel-register"
+                      aria-selected={authMode === 'register'}
+                      onClick={() => setAuthMode('register')}
+                      className={`py-2 px-2.5 rounded text-center transition-colors ${
+                        authMode === 'register'
+                          ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200/80'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                      }`}
+                    >
+                      Register
+                    </button>
+                  </div>
+
+                  {/* Card Content */}
+                  <div className="p-6 sm:p-8">
+                    {authMode === 'login' ? (
+                      <div
+                        id="auth-panel-login"
+                        role="tabpanel"
+                        aria-labelledby="auth-tab-login"
+                      >
+                        <LoginForm onSwitchToRegister={() => setAuthMode('register')} />
+                      </div>
+                    ) : (
+                      <div
+                        id="auth-panel-register"
+                        role="tabpanel"
+                        aria-labelledby="auth-tab-register"
+                      >
+                        <RegisterForm onSwitchToLogin={() => setAuthMode('login')} />
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )
-        ) : (
+        ) : activeTab === 'diagnostics' ? (
           /* System Diagnostics View */
           <div className="space-y-8">
             <div>
@@ -390,12 +467,29 @@ function AppContent() {
               </div>
             </section>
           </div>
+        ) : (
+          /* About Us View */
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
+                About Us
+              </h1>
+              <p className="text-sm text-slate-600 mt-1">
+                Our mission and collaborative engineering platform vision.
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-md p-6 sm:p-8">
+              <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
+                We are a team of passionate developers dedicated to making software development more organized, collaborative, and efficient. Our Collaborative SDLC Management Platform provides a unified workspace to manage every stage of the Software Development Life Cycle, from requirement gathering and project planning to development, testing, documentation, and release management. By bringing teams, tasks, requirements, and quality assurance together in one place, we aim to simplify project coordination, improve transparency, and encourage better collaboration between developers, team leaders, and reviewers.
+              </p>
+            </div>
+          </div>
         )}
 
         {/* Footer */}
         <footer className="border-t border-slate-200 pt-6 text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
           <span>SDLC Platform · Collaborative Software Delivery Lifecycle</span>
-          <span>Clean Light Theme · Spring Boot 3.4 &amp; React 19</span>
         </footer>
       </main>
     </div>

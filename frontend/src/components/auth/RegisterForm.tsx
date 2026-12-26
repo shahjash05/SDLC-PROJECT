@@ -62,7 +62,7 @@ export function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
   const displayedError = validationError ?? error;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-6 sm:p-8 max-w-md w-full shadow-none space-y-6">
+    <div className="space-y-6">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
           Create Account
