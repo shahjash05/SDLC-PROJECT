@@ -280,6 +280,7 @@ export function DefectTrackingView({
         severity: detail.severity,
         priority: detail.priority,
         status: detail.status,
+        assigneeId: detail.assigneeId || null,
         testCaseId: detail.testCaseId || null,
         testExecutionId: detail.testExecutionId || null,
       });
@@ -328,7 +329,7 @@ export function DefectTrackingView({
     try {
       const detail = await getDefectById(defectId);
       setActiveDefectDetail(detail);
-      setAssigneeInput(detail.assigneeUsername || '');
+      setAssigneeInput(detail.assigneeId || '');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load defect details');
     } finally {

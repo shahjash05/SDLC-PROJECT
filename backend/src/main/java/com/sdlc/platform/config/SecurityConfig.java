@@ -1,5 +1,6 @@
 package com.sdlc.platform.config;
 
+import com.sdlc.platform.security.JwtAccessDeniedHandler;
 import com.sdlc.platform.security.JwtAuthenticationEntryPoint;
 import com.sdlc.platform.security.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
@@ -28,13 +29,16 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
+    private final JwtAccessDeniedHandler accessDeniedHandler;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     public SecurityConfig(
             JwtAuthenticationEntryPoint authenticationEntryPoint,
+            JwtAccessDeniedHandler accessDeniedHandler,
             JwtAuthenticationFilter jwtAuthenticationFilter
     ) {
         this.authenticationEntryPoint = authenticationEntryPoint;
+        this.accessDeniedHandler = accessDeniedHandler;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
@@ -53,8 +57,9 @@ public class SecurityConfig {
         http
             .csrf(AbstractHttpConfigurer::disable)
             .cors(AbstractHttpConfigurer::disable)
-            .exceptionHandling(exceptions ->
-                exceptions.authenticationEntryPoint(authenticationEntryPoint)
+            .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint(authenticationEntryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
             )
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -65,7 +70,8 @@ public class SecurityConfig {
 
                 // Health & monitoring endpoints
                 .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/ping").permitAll()
-                .requestMatchers("/actuator/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
 
                 // OpenAPI / Swagger docs
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

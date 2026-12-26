@@ -179,6 +179,7 @@ public class TestingService {
         if (request.userStoryId() != null) {
             userStory = userStoryRepository.findById(request.userStoryId())
                     .orElseThrow(() -> new ResourceNotFoundException("UserStory", "id", request.userStoryId()));
+            organizationService.checkMembershipOrAdmin(userStory.getProject().getOrganization().getId(), currentUser);
             if (!userStory.getProject().getId().equals(projectId)) {
                 throw new DuplicateResourceException("Linked user story must belong to the same project.");
             }
@@ -188,6 +189,7 @@ public class TestingService {
         if (request.requirementId() != null) {
             requirement = documentRepository.findById(request.requirementId())
                     .orElseThrow(() -> new ResourceNotFoundException("Document", "id", request.requirementId()));
+            organizationService.checkMembershipOrAdmin(requirement.getProject().getOrganization().getId(), currentUser);
             if (!requirement.getProject().getId().equals(projectId)) {
                 throw new DuplicateResourceException("Linked requirement document must belong to the same project.");
             }
@@ -273,6 +275,7 @@ public class TestingService {
         if (request.userStoryId() != null) {
             UserStory userStory = userStoryRepository.findById(request.userStoryId())
                     .orElseThrow(() -> new ResourceNotFoundException("UserStory", "id", request.userStoryId()));
+            organizationService.checkMembershipOrAdmin(userStory.getProject().getOrganization().getId(), currentUser);
             if (!userStory.getProject().getId().equals(testCase.getProject().getId())) {
                 throw new DuplicateResourceException("Linked user story must belong to the same project.");
             }
@@ -284,6 +287,7 @@ public class TestingService {
         if (request.requirementId() != null) {
             Document requirement = documentRepository.findById(request.requirementId())
                     .orElseThrow(() -> new ResourceNotFoundException("Document", "id", request.requirementId()));
+            organizationService.checkMembershipOrAdmin(requirement.getProject().getOrganization().getId(), currentUser);
             if (!requirement.getProject().getId().equals(testCase.getProject().getId())) {
                 throw new DuplicateResourceException("Linked requirement document must belong to the same project.");
             }
@@ -321,6 +325,7 @@ public class TestingService {
         if (request.userStoryId() != null) {
             UserStory userStory = userStoryRepository.findById(request.userStoryId())
                     .orElseThrow(() -> new ResourceNotFoundException("UserStory", "id", request.userStoryId()));
+            organizationService.checkMembershipOrAdmin(userStory.getProject().getOrganization().getId(), currentUser);
             if (!userStory.getProject().getId().equals(testCase.getProject().getId())) {
                 throw new DuplicateResourceException("Linked user story must belong to the same project.");
             }
@@ -332,6 +337,7 @@ public class TestingService {
         if (request.requirementId() != null) {
             Document requirement = documentRepository.findById(request.requirementId())
                     .orElseThrow(() -> new ResourceNotFoundException("Document", "id", request.requirementId()));
+            organizationService.checkMembershipOrAdmin(requirement.getProject().getOrganization().getId(), currentUser);
             if (!requirement.getProject().getId().equals(testCase.getProject().getId())) {
                 throw new DuplicateResourceException("Linked requirement document must belong to the same project.");
             }
@@ -471,16 +477,16 @@ public class TestingService {
     // =========================================================
 
     private void checkDeletePermission(Project project, User createdBy, UserPrincipal currentUser, String resourceName) {
+        OrgMemberRole orgRole = organizationService.checkMembershipOrAdmin(
+                project.getOrganization().getId(),
+                currentUser
+        );
+
         boolean isSystemAdmin = currentUser.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         if (isSystemAdmin) {
             return;
         }
-
-        OrgMemberRole orgRole = organizationMemberRepository
-                .findByOrganizationIdAndUserId(project.getOrganization().getId(), currentUser.getId())
-                .map(OrganizationMember::getRole)
-                .orElse(null);
 
         if (orgRole == OrgMemberRole.OWNER || orgRole == OrgMemberRole.ADMIN) {
             return;
@@ -631,11 +637,7 @@ public class TestingService {
             }
         }
 
-        User assignee = null;
-        if (request.assigneeId() != null) {
-            assignee = userRepository.findById(request.assigneeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.assigneeId()));
-        }
+        User assignee = resolveAndValidateOrgAssignee(request.assigneeId(), project.getOrganization().getId());
 
         User reporter = userRepository.findById(currentUser.getId()).orElse(null);
         int nextDefectNumber = defectRepository.findMaxDefectNumberByProjectId(projectId) + 1;
@@ -744,12 +746,6 @@ public class TestingService {
             }
         }
 
-        User assignee = null;
-        if (request.assigneeId() != null) {
-            assignee = userRepository.findById(request.assigneeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.assigneeId()));
-        }
-
         defect.setTitle(request.title().trim());
         defect.setDescription(request.description());
         defect.setStepsToReproduce(request.stepsToReproduce());
@@ -762,7 +758,13 @@ public class TestingService {
         }
         defect.setTestCase(testCase);
         defect.setTestExecution(testExecution);
-        defect.setAssignee(assignee);
+        if (request.assigneeId() != null) {
+            User assignee = resolveAndValidateOrgAssignee(
+                    request.assigneeId(),
+                    defect.getProject().getOrganization().getId()
+            );
+            defect.setAssignee(assignee);
+        }
 
         Defect updated = defectRepository.save(defect);
         return toDefectDetailDto(updated);
@@ -774,15 +776,30 @@ public class TestingService {
 
         organizationService.checkMembershipOrAdmin(defect.getProject().getOrganization().getId(), currentUser);
 
-        User assignee = null;
-        if (request.assigneeId() != null) {
-            assignee = userRepository.findById(request.assigneeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.assigneeId()));
-        }
+        UUID targetAssigneeId = request != null ? request.assigneeId() : null;
+        User assignee = resolveAndValidateOrgAssignee(
+                targetAssigneeId,
+                defect.getProject().getOrganization().getId()
+        );
 
         defect.setAssignee(assignee);
         Defect updated = defectRepository.save(defect);
         return toDefectDetailDto(updated);
+    }
+
+    private User resolveAndValidateOrgAssignee(UUID assigneeId, UUID organizationId) {
+        if (assigneeId == null) {
+            return null;
+        }
+        User assignee = userRepository.findById(assigneeId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", assigneeId));
+        if (!assignee.isEnabled()) {
+            throw new DuplicateResourceException("Assignee account is inactive and cannot be assigned.");
+        }
+        if (!organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, assignee.getId())) {
+            throw new DuplicateResourceException("Assignee must be a member of the project's organization.");
+        }
+        return assignee;
     }
 
     public DefectDetailDto updateDefectStatus(UUID defectId, UpdateDefectStatusRequest request, UserPrincipal currentUser) {

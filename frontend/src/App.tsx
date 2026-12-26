@@ -112,7 +112,7 @@ function AppContent() {
     performHealthChecks();
     const interval = setInterval(performHealthChecks, 30_000);
     return () => clearInterval(interval);
-  }, [performHealthChecks]);
+  }, [performHealthChecks, isAuthenticated]);
 
   const backendState: ServiceState = healthLoading
     ? 'CHECKING'
@@ -138,6 +138,9 @@ function AppContent() {
   } else if (isDbChecked && !isDbUp) {
     dbState = 'DOWN';
     dbLabel = 'DOWN';
+  } else if (actuator?.status === 'UP') {
+    dbState = 'UNVERIFIED';
+    dbLabel = 'Protected (Admin Details Only)';
   } else {
     dbState = 'UNVERIFIED';
     dbLabel = 'Unverified (Actuator Probe Failed)';

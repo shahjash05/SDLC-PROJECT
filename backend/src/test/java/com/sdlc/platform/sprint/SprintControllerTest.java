@@ -219,4 +219,47 @@ class SprintControllerTest {
         UserStory updatedStory = userStoryRepository.findById(story.getId()).orElseThrow();
         assertNull(updatedStory.getSprint(), "Story sprint should be null after sprint deletion");
     }
+
+    @Test
+    void crossOrganizationSprintAccessAndRemovedCreatorMutationRejected() throws Exception {
+        Sprint orgASprint = sprintRepository.save(new Sprint(project, "Org A Sprint", "Goal", LocalDate.now(), LocalDate.now().plusDays(14), orgMember));
+
+        // Organization B setup
+        Organization orgB = organizationRepository.save(new Organization("Org B", "org-b-sprint", "Org B", outsider));
+        organizationMemberRepository.save(new OrganizationMember(orgB, outsider, OrgMemberRole.OWNER));
+        Project orgBProject = projectRepository.save(new Project(orgB, null, "Org B App", "ORGB", "Desc", outsider));
+        sprintRepository.save(new Sprint(orgBProject, "Org B Sprint", "Goal", LocalDate.now(), LocalDate.now().plusDays(14), outsider));
+
+        // Org B user cannot read, update, or delete Org A sprint
+        mockMvc.perform(get("/api/v1/sprints/" + orgASprint.getId())
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+
+        UpdateSprintRequest updateReq = new UpdateSprintRequest("Tampered", "Goal", LocalDate.now(), LocalDate.now().plusDays(7), SprintStatus.ACTIVE);
+        mockMvc.perform(put("/api/v1/sprints/" + orgASprint.getId())
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateReq)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/sprints/" + orgASprint.getId())
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+
+        // Former org member who created the project/sprint cannot mutate sprints after removal from org
+        OrganizationMember ownerMembership = organizationMemberRepository
+                .findByOrganizationIdAndUserId(organization.getId(), orgOwner.getId())
+                .orElseThrow();
+        organizationMemberRepository.delete(ownerMembership);
+
+        mockMvc.perform(put("/api/v1/sprints/" + orgASprint.getId())
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateReq)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/sprints/" + orgASprint.getId())
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isForbidden());
+    }
 }

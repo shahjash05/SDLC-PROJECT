@@ -142,14 +142,14 @@ public class SprintService {
     }
 
     public void checkSprintManagePermission(Project project, UserPrincipal currentUser) {
+        OrgMemberRole orgRole = organizationService.checkMembershipOrAdmin(
+                project.getOrganization().getId(),
+                currentUser
+        );
+
         if (currentUser.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
             return;
         }
-
-        OrgMemberRole orgRole = organizationMemberRepository
-                .findByOrganizationIdAndUserId(project.getOrganization().getId(), currentUser.getId())
-                .map(com.sdlc.platform.organization.model.OrganizationMember::getRole)
-                .orElse(null);
 
         if (orgRole == OrgMemberRole.OWNER || orgRole == OrgMemberRole.ADMIN) {
             return;
@@ -159,7 +159,7 @@ public class SprintService {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_TEAM_LEADER")
                         || a.getAuthority().equals("ROLE_FACULTY"));
 
-        if (isPrivilegedSystemRole && orgRole != null) {
+        if (isPrivilegedSystemRole) {
             return;
         }
 

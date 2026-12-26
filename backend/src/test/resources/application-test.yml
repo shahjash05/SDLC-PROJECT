@@ -22,7 +22,9 @@ spring:
 management:
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ADMIN
 
 logging:
   level:

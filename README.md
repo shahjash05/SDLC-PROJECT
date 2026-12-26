@@ -2,7 +2,7 @@
 
 ### A Unified Workspace for Software Project Planning, Development, Testing, and Delivery
 
-![Java](https://img.shields.io/badge/Java-17-orange?logo=openjdk\&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk\&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-6DB33F?logo=springboot\&logoColor=white)
 ![React](https://img.shields.io/badge/React-TypeScript-61DAFB?logo=react\&logoColor=black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql\&logoColor=white)
@@ -157,7 +157,7 @@ flowchart TD
 | -------------- | ------------------------- | --------------------------------- |
 | Frontend       | React, TypeScript         | User interface and interaction    |
 | Build Tool     | Vite                      | Frontend development and bundling |
-| Backend        | Java 17, Spring Boot      | Application logic and REST APIs   |
+| Backend        | Java 21, Spring Boot      | Application logic and REST APIs   |
 | API Layer      | REST                      | Frontend-backend communication    |
 | Security       | JWT, RBAC                 | Authentication and authorization  |
 | Service Layer  | Spring Boot               | Business logic and workflows      |
@@ -294,7 +294,7 @@ The project includes startup and shutdown scripts to simplify the local developm
 
 Ensure the following software is installed:
 
-* **Java Development Kit (JDK 17)**
+* **Java Development Kit (JDK 21)**
 * **Node.js and npm**
 * **Docker Desktop**
 * **Git**
@@ -530,7 +530,7 @@ chore(scope): update configuration
 | Domain             | Software Engineering                   |
 | Application Type   | Web Application                        |
 | Architecture       | Layered Client-Server Architecture     |
-| Backend            | Java 17, Spring Boot                   |
+| Backend            | Java 21, Spring Boot                   |
 | Frontend           | React, TypeScript, Vite                |
 | Database           | PostgreSQL 16                          |
 | Database Migration | Flyway                                 |

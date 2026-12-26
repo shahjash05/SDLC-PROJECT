@@ -47,7 +47,16 @@ export async function checkHealth(): Promise<ApiResponse<HealthStatus>> {
  * Check actuator health for component-level verification (e.g. database connectivity).
  */
 export async function checkActuatorHealth(): Promise<ActuatorHealth> {
-  const response = await fetch('/actuator/health');
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem('sdlc_access_token');
+  } catch {
+    token = null;
+  }
+
+  const response = await fetch('/actuator/health', {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
   if (!response.ok) {
     throw new Error(`Actuator health check failed: ${response.status}`);
   }

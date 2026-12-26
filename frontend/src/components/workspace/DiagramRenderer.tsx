@@ -19,13 +19,200 @@ interface DiagramRendererProps {
   title?: string;
 }
 
-// Initialize Mermaid once with a clean light theme
-mermaid.initialize({
+export const MERMAID_INIT_CONFIG = {
   startOnLoad: false,
-  theme: 'neutral',
-  securityLevel: 'loose',
+  theme: 'neutral' as const,
+  securityLevel: 'strict' as const,
+  htmlLabels: false,
+  flowchart: {
+    htmlLabels: false,
+  },
   fontFamily: 'Inter, system-ui, sans-serif',
-});
+};
+
+// Initialize Mermaid once with strict security configuration (no HTML labels or click JS)
+mermaid.initialize(MERMAID_INIT_CONFIG);
+
+const ALLOWED_SVG_TAGS = new Set([
+  'svg',
+  'g',
+  'defs',
+  'symbol',
+  'use',
+  'title',
+  'desc',
+  'style',
+  'clippath',
+  'mask',
+  'pattern',
+  'lineargradient',
+  'radialgradient',
+  'stop',
+  'marker',
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+  'textpath',
+]);
+
+const URL_BEARING_ATTRS = new Set([
+  'href',
+  'xlink:href',
+  'src',
+  'action',
+  'formaction',
+  'poster',
+  'background',
+  'data',
+]);
+
+const DANGEROUS_SCHEME_REGEX = /^\s*(javascript|vbscript|data|file)\s*:/i;
+
+function isSafeFragmentReference(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.startsWith('#') && !DANGEROUS_SCHEME_REGEX.test(trimmed);
+}
+
+function sanitizeCssText(css: string): string {
+  return css
+    .replace(/@import[^;]*;?/gi, '')
+    .replace(/expression\s*\([^)]*\)/gi, '')
+    .replace(/url\s*\(\s*(['"]?)(?!#)[^)]*\1\s*\)/gi, 'none')
+    .replace(/(javascript|vbscript|data)\s*:/gi, '');
+}
+
+function sanitizeSvgElementTree(svgRoot: Element): SVGElement | null {
+  if (svgRoot.localName.toLowerCase() !== 'svg') {
+    return null;
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const cleanDoc = document.implementation.createDocument(SVG_NS, 'svg', null);
+  const cleanRoot = cleanDoc.documentElement;
+
+  const copySanitizedAttributes = (source: Element, target: Element, isRoot: boolean) => {
+    for (const attr of Array.from(source.attributes)) {
+      const attrName = attr.name.toLowerCase();
+      const attrValue = attr.value;
+
+      if (attrName === 'xmlns' && isRoot) {
+        continue;
+      }
+
+      if (attrName.startsWith('on') || attrName === 'srcdoc') {
+        continue;
+      }
+
+      if (URL_BEARING_ATTRS.has(attrName) || attrName.endsWith(':href')) {
+        if (isSafeFragmentReference(attrValue)) {
+          target.setAttribute(attr.name, attrValue.trim());
+        }
+        continue;
+      }
+
+      if (attrName === 'style') {
+        const cleanStyle = sanitizeCssText(attrValue);
+        if (cleanStyle.trim()) {
+          target.setAttribute(attr.name, cleanStyle);
+        }
+        continue;
+      }
+
+      if (
+        DANGEROUS_SCHEME_REGEX.test(attrValue) ||
+        /url\s*\(\s*(['"]?)(?!#)[^)]*\1\s*\)/i.test(attrValue)
+      ) {
+        continue;
+      }
+
+      target.setAttribute(attr.name, attrValue);
+    }
+  };
+
+  const cloneAllowedChildren = (sourceParent: Element, targetParent: Element) => {
+    for (const childNode of Array.from(sourceParent.childNodes)) {
+      if (childNode.nodeType === Node.TEXT_NODE) {
+        targetParent.appendChild(cleanDoc.createTextNode(childNode.textContent || ''));
+        continue;
+      }
+
+      if (childNode.nodeType !== Node.ELEMENT_NODE) {
+        continue;
+      }
+
+      const child = childNode as Element;
+      const tag = child.localName.toLowerCase();
+
+      // Unwrap <a> tags (preserving child labels/shapes without navigation/click callbacks)
+      if (tag === 'a') {
+        const wrapper = cleanDoc.createElementNS(SVG_NS, 'g');
+        cloneAllowedChildren(child, wrapper);
+        targetParent.appendChild(wrapper);
+        continue;
+      }
+
+      if (!ALLOWED_SVG_TAGS.has(tag)) {
+        continue;
+      }
+
+      const cleanChild = cleanDoc.createElementNS(SVG_NS, tag);
+      copySanitizedAttributes(child, cleanChild, false);
+
+      if (tag === 'style') {
+        cleanChild.textContent = sanitizeCssText(child.textContent || '');
+      } else {
+        cloneAllowedChildren(child, cleanChild);
+      }
+
+      targetParent.appendChild(cleanChild);
+    }
+  };
+
+  copySanitizedAttributes(svgRoot, cleanRoot, true);
+  cloneAllowedChildren(svgRoot, cleanRoot);
+  return cleanRoot as unknown as SVGElement;
+}
+
+/**
+ * Strictly parses and sanitizes Mermaid SVG output to prevent XSS, HTML injection,
+ * inline event handlers, external references, and dangerous URL schemes.
+ */
+export function sanitizeMermaidSvg(rawSvg: string): string {
+  if (!rawSvg || !rawSvg.trim()) {
+    return '';
+  }
+
+  const parser = new DOMParser();
+  let doc = parser.parseFromString(rawSvg, 'image/svg+xml');
+  let svgElement: Element | null = doc.documentElement;
+
+  const hasParseError =
+    !svgElement ||
+    svgElement.localName.toLowerCase() === 'parsererror' ||
+    doc.getElementsByTagName('parsererror').length > 0;
+
+  if (hasParseError) {
+    doc = parser.parseFromString(rawSvg, 'text/html');
+    svgElement = doc.querySelector('svg');
+  }
+
+  if (!svgElement || svgElement.localName.toLowerCase() !== 'svg') {
+    return '';
+  }
+
+  const sanitized = sanitizeSvgElementTree(svgElement);
+  if (!sanitized) {
+    return '';
+  }
+
+  return new XMLSerializer().serializeToString(sanitized);
+}
 
 const DEFAULT_PLANTUML_SERVER =
   import.meta.env.VITE_PLANTUML_SERVER_URL || 'http://localhost:8085';
@@ -79,12 +266,19 @@ export function DiagramRenderer({ syntax = 'MERMAID', content, title }: DiagramR
     setMermaidError(null);
 
     const renderId = `mermaid_svg_${uniqueId}_${Date.now()}`;
+    mermaid.initialize(MERMAID_INIT_CONFIG);
     mermaid
       .render(renderId, content)
       .then(({ svg }) => {
         if (isMounted) {
-          setMermaidSvg(svg);
-          setMermaidError(null);
+          const cleanSvg = sanitizeMermaidSvg(svg);
+          if (!cleanSvg) {
+            setMermaidSvg(null);
+            setMermaidError('Rendered diagram failed security sanitization');
+          } else {
+            setMermaidSvg(cleanSvg);
+            setMermaidError(null);
+          }
           setRenderingMermaid(false);
         }
       })
@@ -105,6 +299,27 @@ export function DiagramRenderer({ syntax = 'MERMAID', content, title }: DiagramR
       if (el) el.remove();
     };
   }, [content, syntax, uniqueId]);
+
+  // Mount sanitized SVG DOM nodes safely without dangerouslySetInnerHTML
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    if (syntax !== 'MERMAID' || activeTab !== 'diagram' || renderingMermaid || mermaidError || !mermaidSvg) {
+      container.replaceChildren();
+      return;
+    }
+    const parser = new DOMParser();
+    const svgDoc = parser.parseFromString(mermaidSvg, 'image/svg+xml');
+    const svgRoot = svgDoc.documentElement;
+    if (svgRoot && svgRoot.localName.toLowerCase() === 'svg') {
+      const imported = document.importNode(svgRoot, true);
+      container.replaceChildren(imported);
+    } else {
+      container.replaceChildren();
+    }
+  }, [syntax, activeTab, renderingMermaid, mermaidError, mermaidSvg]);
 
   // Render PlantUML
   useEffect(() => {
@@ -271,8 +486,8 @@ export function DiagramRenderer({ syntax = 'MERMAID', content, title }: DiagramR
                 {!renderingMermaid && !mermaidError && mermaidSvg && (
                   <div
                     ref={containerRef}
+                    data-testid="mermaid-diagram-container"
                     className="p-4 bg-slate-50/50 border border-slate-100 rounded flex items-center justify-center overflow-x-auto min-h-[220px]"
-                    dangerouslySetInnerHTML={{ __html: mermaidSvg }}
                   />
                 )}
               </div>

@@ -16,9 +16,15 @@ public interface UserStoryRepository extends JpaRepository<UserStory, UUID> {
 
     List<UserStory> findByProjectIdOrderByStoryNumberAsc(UUID projectId);
 
+    List<UserStory> findByProjectIdAndSprintIdOrderByStoryNumberAsc(UUID projectId, UUID sprintId);
+
+    List<UserStory> findByProjectIdAndSprintIdAndStatusOrderByStoryNumberAsc(UUID projectId, UUID sprintId, StoryStatus status);
+
     List<UserStory> findBySprintIdOrderByStoryNumberAsc(UUID sprintId);
 
     List<UserStory> findByProjectIdAndSprintIsNullOrderByStoryNumberAsc(UUID projectId);
+
+    List<UserStory> findByProjectIdAndSprintIsNullAndStatusOrderByStoryNumberAsc(UUID projectId, StoryStatus status);
 
     List<UserStory> findByProjectIdAndStatusOrderByStoryNumberAsc(UUID projectId, StoryStatus status);
 

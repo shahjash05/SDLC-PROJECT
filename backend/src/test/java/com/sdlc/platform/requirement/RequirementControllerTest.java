@@ -15,10 +15,12 @@ import com.sdlc.platform.project.model.Project;
 import com.sdlc.platform.project.repository.ProjectRepository;
 import com.sdlc.platform.requirement.dto.CreateStoryRequest;
 import com.sdlc.platform.requirement.dto.CreateTaskRequest;
+import com.sdlc.platform.requirement.dto.UpdateStoryRequest;
 import com.sdlc.platform.requirement.dto.UpdateStoryStatusRequest;
 import com.sdlc.platform.requirement.dto.UpdateTaskRequest;
 import com.sdlc.platform.requirement.model.StoryPriority;
 import com.sdlc.platform.requirement.model.StoryStatus;
+import com.sdlc.platform.requirement.model.TaskItem;
 import com.sdlc.platform.requirement.model.TaskStatus;
 import com.sdlc.platform.requirement.model.UserStory;
 import com.sdlc.platform.requirement.repository.TaskItemRepository;
@@ -279,5 +281,130 @@ class RequirementControllerTest {
                         .header("Authorization", devToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void crossOrganizationIsolation_sprintAndStoryEndpointsRejected() throws Exception {
+        // Organization A (existing project & sprint) with one story
+        UserStory orgAStory = new UserStory(project, 1, "Org A Secret Story", "Desc", "AC", StoryPriority.HIGH, 5, orgDev, orgOwner);
+        orgAStory.setSprint(sprint);
+        orgAStory.setStatus(StoryStatus.TODO);
+        orgAStory = userStoryRepository.save(orgAStory);
+        TaskItem orgATask = taskItemRepository.save(new TaskItem(orgAStory, "Org A Task", "Task desc", new BigDecimal("2.0"), orgDev));
+
+        // Second project & sprint inside Organization A (same org, different project)
+        Project orgASecondProject = projectRepository.save(new Project(organization, null, "Org A Second", "ORGA2", "Second", orgOwner));
+        Sprint orgASecondSprint = sprintRepository.save(new Sprint(orgASecondProject, "Org A2 Sprint", "Goal", LocalDate.now(), LocalDate.now().plusDays(7), orgOwner));
+
+        // Organization B with its own user, project, sprint, and story
+        Organization orgB = organizationRepository.save(new Organization("Org B Corp", "org-b-corp", "Org B", outsider));
+        organizationMemberRepository.save(new OrganizationMember(orgB, outsider, OrgMemberRole.OWNER));
+        Project orgBProject = projectRepository.save(new Project(orgB, null, "Org B Project", "ORGB", "Org B Proj", outsider));
+        Sprint orgBSprint = sprintRepository.save(new Sprint(orgBProject, "Org B Sprint", "Goal", LocalDate.now(), LocalDate.now().plusDays(7), outsider));
+        UserStory orgBStory = new UserStory(orgBProject, 1, "Org B Story", "Desc", "AC", StoryPriority.MEDIUM, 3, outsider, outsider);
+        orgBStory.setSprint(orgBSprint);
+        orgBStory = userStoryRepository.save(orgBStory);
+
+        // Authorized Org A user can read Org A records
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories?sprintId=" + sprint.getId())
+                        .header("Authorization", devToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].title").value("Org A Secret Story"));
+
+        // Org B user cannot read Org A stories via Org A project or direct story/task endpoints
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories")
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/stories/" + orgAStory.getId())
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/stories/" + orgAStory.getId() + "/tasks")
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+
+        // CRITICAL REGRESSION: Org B user passing Org A's sprintId on Org B's own project must be rejected (403)
+        mockMvc.perform(get("/api/v1/projects/" + orgBProject.getId() + "/stories?sprintId=" + sprint.getId())
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+
+        // Same-org user passing a sprintId from a different project must be rejected (404)
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories?sprintId=" + orgASecondSprint.getId())
+                        .header("Authorization", devToken))
+                .andExpect(status().isNotFound());
+
+        // Cross-org sprintId rejected during story create & update (403)
+        CreateStoryRequest crossOrgCreate = new CreateStoryRequest("Cross org story", "Desc", "AC", StoryPriority.LOW, 1, sprint.getId(), outsider.getId());
+        mockMvc.perform(post("/api/v1/projects/" + orgBProject.getId() + "/stories")
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(crossOrgCreate)))
+                .andExpect(status().isForbidden());
+
+        UpdateStoryRequest crossOrgUpdateSprint = new UpdateStoryRequest("Org B Story", "Desc", "AC", StoryStatus.TODO, StoryPriority.MEDIUM, 3, sprint.getId(), outsider.getId());
+        mockMvc.perform(put("/api/v1/stories/" + orgBStory.getId())
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(crossOrgUpdateSprint)))
+                .andExpect(status().isForbidden());
+
+        // Cross-org assignee rejected on update (409)
+        UpdateStoryRequest crossOrgAssignee = new UpdateStoryRequest("Org B Story", "Desc", "AC", StoryStatus.TODO, StoryPriority.MEDIUM, 3, orgBSprint.getId(), orgDev.getId());
+        mockMvc.perform(put("/api/v1/stories/" + orgBStory.getId())
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(crossOrgAssignee)))
+                .andExpect(status().isConflict());
+
+        // Cross-org mutations on stories and nested tasks rejected (403)
+        UpdateStoryRequest mutateOrgA = new UpdateStoryRequest("Tampered", "Desc", "AC", StoryStatus.DONE, StoryPriority.LOW, 1, null, null);
+        mockMvc.perform(put("/api/v1/stories/" + orgAStory.getId())
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(mutateOrgA)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/v1/stories/" + orgAStory.getId() + "/status")
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateStoryStatusRequest(StoryStatus.DONE))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/stories/" + orgAStory.getId())
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/stories/" + orgAStory.getId() + "/tasks")
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateTaskRequest("Evil task", "Desc", BigDecimal.ONE, null))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/tasks/" + orgATask.getId())
+                        .header("Authorization", outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateTaskRequest("Evil", "Desc", TaskStatus.DONE, BigDecimal.ONE, BigDecimal.ONE, null))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/tasks/" + orgATask.getId())
+                        .header("Authorization", outsiderToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void removedOrgMemberCannotDeleteStoryTheyPreviouslyCreated() throws Exception {
+        UserStory devStory = userStoryRepository.save(
+                new UserStory(project, 10, "Dev Story", "Desc", "AC", StoryPriority.LOW, 1, orgDev, orgDev)
+        );
+
+        // Remove orgDev from organization
+        OrganizationMember membership = organizationMemberRepository
+                .findByOrganizationIdAndUserId(organization.getId(), orgDev.getId())
+                .orElseThrow();
+        organizationMemberRepository.delete(membership);
+
+        mockMvc.perform(delete("/api/v1/stories/" + devStory.getId())
+                        .header("Authorization", devToken))
+                .andExpect(status().isForbidden());
     }
 }

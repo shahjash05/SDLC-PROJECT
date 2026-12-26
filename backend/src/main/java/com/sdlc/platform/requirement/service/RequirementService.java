@@ -63,6 +63,7 @@ public class RequirementService {
         if (request.sprintId() != null) {
             sprint = sprintRepository.findById(request.sprintId())
                     .orElseThrow(() -> new ResourceNotFoundException("Sprint", "id", request.sprintId()));
+            organizationService.checkMembershipOrAdmin(sprint.getProject().getOrganization().getId(), currentUser);
             if (!sprint.getProject().getId().equals(projectId)) {
                 throw new DuplicateResourceException("Assigned sprint must belong to the same project.");
             }
@@ -72,6 +73,9 @@ public class RequirementService {
         if (request.assigneeId() != null) {
             assignee = userRepository.findById(request.assigneeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Assignee user not found"));
+            if (!assignee.isEnabled()) {
+                throw new DuplicateResourceException("Assignee account is inactive and cannot be assigned.");
+            }
             if (!organizationMemberRepository.existsByOrganizationIdAndUserId(project.getOrganization().getId(), assignee.getId())) {
                 throw new DuplicateResourceException("Assignee must be a member of the project's organization.");
             }
@@ -113,11 +117,26 @@ public class RequirementService {
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
 
+        if (sprintId != null) {
+            Sprint sprint = sprintRepository.findById(sprintId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Sprint", "id", sprintId));
+            organizationService.checkMembershipOrAdmin(sprint.getProject().getOrganization().getId(), currentUser);
+            if (!sprint.getProject().getId().equals(projectId)) {
+                throw new ResourceNotFoundException("Sprint", "id", sprintId);
+            }
+        }
+
         List<UserStory> stories;
-        if (Boolean.TRUE.equals(backlogOnly)) {
-            stories = userStoryRepository.findByProjectIdAndSprintIsNullOrderByStoryNumberAsc(projectId);
+        if (Boolean.TRUE.equals(backlogOnly) && sprintId != null) {
+            stories = List.of();
+        } else if (Boolean.TRUE.equals(backlogOnly)) {
+            stories = status != null
+                    ? userStoryRepository.findByProjectIdAndSprintIsNullAndStatusOrderByStoryNumberAsc(projectId, status)
+                    : userStoryRepository.findByProjectIdAndSprintIsNullOrderByStoryNumberAsc(projectId);
         } else if (sprintId != null) {
-            stories = userStoryRepository.findBySprintIdOrderByStoryNumberAsc(sprintId);
+            stories = status != null
+                    ? userStoryRepository.findByProjectIdAndSprintIdAndStatusOrderByStoryNumberAsc(projectId, sprintId, status)
+                    : userStoryRepository.findByProjectIdAndSprintIdOrderByStoryNumberAsc(projectId, sprintId);
         } else if (status != null) {
             stories = userStoryRepository.findByProjectIdAndStatusOrderByStoryNumberAsc(projectId, status);
         } else {
@@ -156,6 +175,7 @@ public class RequirementService {
         if (request.sprintId() != null) {
             Sprint sprint = sprintRepository.findById(request.sprintId())
                     .orElseThrow(() -> new ResourceNotFoundException("Sprint", "id", request.sprintId()));
+            organizationService.checkMembershipOrAdmin(sprint.getProject().getOrganization().getId(), currentUser);
             if (!sprint.getProject().getId().equals(story.getProject().getId())) {
                 throw new DuplicateResourceException("Assigned sprint must belong to the same project.");
             }
@@ -167,6 +187,9 @@ public class RequirementService {
         if (request.assigneeId() != null) {
             User assignee = userRepository.findById(request.assigneeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Assignee user not found"));
+            if (!assignee.isEnabled()) {
+                throw new DuplicateResourceException("Assignee account is inactive and cannot be assigned.");
+            }
             if (!organizationMemberRepository.existsByOrganizationIdAndUserId(story.getProject().getOrganization().getId(), assignee.getId())) {
                 throw new DuplicateResourceException("Assignee must be a member of the project's organization.");
             }
@@ -212,6 +235,9 @@ public class RequirementService {
         if (request.assigneeId() != null) {
             assignee = userRepository.findById(request.assigneeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Assignee not found"));
+            if (!assignee.isEnabled()) {
+                throw new DuplicateResourceException("Assignee account is inactive and cannot be assigned.");
+            }
             if (!organizationMemberRepository.existsByOrganizationIdAndUserId(story.getProject().getOrganization().getId(), assignee.getId())) {
                 throw new DuplicateResourceException("Assignee must be a member of the organization.");
             }
@@ -252,6 +278,9 @@ public class RequirementService {
         if (request.assigneeId() != null) {
             User assignee = userRepository.findById(request.assigneeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Assignee not found"));
+            if (!assignee.isEnabled()) {
+                throw new DuplicateResourceException("Assignee account is inactive and cannot be assigned.");
+            }
             if (!organizationMemberRepository.existsByOrganizationIdAndUserId(task.getStory().getProject().getOrganization().getId(), assignee.getId())) {
                 throw new DuplicateResourceException("Assignee must be a member of the organization.");
             }
@@ -273,14 +302,14 @@ public class RequirementService {
     }
 
     private void checkStoryDeletePermission(UserStory story, UserPrincipal currentUser) {
+        OrgMemberRole orgRole = organizationService.checkMembershipOrAdmin(
+                story.getProject().getOrganization().getId(),
+                currentUser
+        );
+
         if (currentUser.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
             return;
         }
-
-        OrgMemberRole orgRole = organizationMemberRepository
-                .findByOrganizationIdAndUserId(story.getProject().getOrganization().getId(), currentUser.getId())
-                .map(com.sdlc.platform.organization.model.OrganizationMember::getRole)
-                .orElse(null);
 
         if (orgRole == OrgMemberRole.OWNER || orgRole == OrgMemberRole.ADMIN) {
             return;

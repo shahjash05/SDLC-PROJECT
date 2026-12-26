@@ -9,6 +9,20 @@ on:
 jobs:
   backend-build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: sdlc_db
+          POSTGRES_USER: sdlc_user
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U sdlc_user -d sdlc_db"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     steps:
     - uses: actions/checkout@v4
     - name: Set up JDK 21
@@ -18,6 +32,10 @@ jobs:
         distribution: 'temurin'
         cache: maven
     - name: Build with Maven
+      env:
+        DB_URL: jdbc:postgresql://localhost:5432/sdlc_db
+        DB_USERNAME: sdlc_user
+        DB_PASSWORD: ci_test_password
       run: cd backend && mvn -B package --file pom.xml
 
   frontend-build:

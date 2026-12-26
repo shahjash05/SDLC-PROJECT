@@ -982,4 +982,107 @@ class TestingControllerTest {
                         .header("Authorization", outsiderToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void defectAssignment_rejectsOutsiderNonexistentAndInactiveUsers_andPreservesAssigneeOnUnrelatedUpdate() throws Exception {
+        // Inactive user who is technically in the org
+        User inactiveMember = new User("inactive@testmgmt.com", "inactive_member", "hash", "Inactive Member");
+        inactiveMember.setEnabled(false);
+        inactiveMember = userRepository.save(inactiveMember);
+        organizationMemberRepository.save(new OrganizationMember(organization, inactiveMember, OrgMemberRole.MEMBER));
+
+        // 1. Creating defect with outsider assignee rejected (409)
+        CreateDefectRequest createWithOutsider = new CreateDefectRequest(
+                "Unauthorized Assignee Bug", "Desc", "Steps", "Exp", "Act",
+                DefectSeverity.HIGH, TestPriority.HIGH, DefectStatus.OPEN,
+                outsider.getId(), null, null
+        );
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/defects")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createWithOutsider)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("member of the project's organization")));
+
+        // 2. Creating defect with nonexistent user rejected (404)
+        CreateDefectRequest createWithUnknown = new CreateDefectRequest(
+                "Unknown Assignee Bug", "Desc", "Steps", "Exp", "Act",
+                DefectSeverity.MEDIUM, TestPriority.MEDIUM, DefectStatus.OPEN,
+                UUID.randomUUID(), null, null
+        );
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/defects")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createWithUnknown)))
+                .andExpect(status().isNotFound());
+
+        // 3. Creating defect with inactive org member rejected (409)
+        CreateDefectRequest createWithInactive = new CreateDefectRequest(
+                "Inactive Assignee Bug", "Desc", "Steps", "Exp", "Act",
+                DefectSeverity.LOW, TestPriority.LOW, DefectStatus.OPEN,
+                inactiveMember.getId(), null, null
+        );
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/defects")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createWithInactive)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("inactive")));
+
+        // 4. Valid unassigned defect creation works, and valid org member assignment works
+        Defect defect = defectRepository.save(new Defect(
+                project, 901, "Valid Defect", "Desc", "Steps", "Exp", "Act",
+                DefectSeverity.HIGH, TestPriority.HIGH, DefectStatus.OPEN,
+                null, null, orgMember, orgOwner
+        ));
+
+        // 5. Reassigning to outsider via PATCH /assign rejected (409) and preserves existing assignee
+        mockMvc.perform(patch("/api/v1/defects/" + defect.getId() + "/assign")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AssignDefectRequest(outsider.getId()))))
+                .andExpect(status().isConflict());
+
+        // 6. Reassigning to nonexistent user via PATCH /assign rejected (404)
+        mockMvc.perform(patch("/api/v1/defects/" + defect.getId() + "/assign")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AssignDefectRequest(UUID.randomUUID()))))
+                .andExpect(status().isNotFound());
+
+        // 7. Updating via PUT with outsider rejected (409)
+        UpdateDefectRequest updateWithOutsider = new UpdateDefectRequest(
+                "Valid Defect Updated", "Desc", "Steps", "Exp", "Act",
+                DefectSeverity.CRITICAL, TestPriority.CRITICAL, DefectStatus.IN_PROGRESS,
+                outsider.getId(), null, null
+        );
+        mockMvc.perform(put("/api/v1/defects/" + defect.getId())
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateWithOutsider)))
+                .andExpect(status().isConflict());
+
+        // 8. Updating unrelated defect field (assigneeId = null) preserves existing assignee
+        UpdateDefectRequest unrelatedUpdate = new UpdateDefectRequest(
+                "Valid Defect Title Changed", "Updated desc", "Steps", "Exp", "Act",
+                DefectSeverity.CRITICAL, TestPriority.CRITICAL, DefectStatus.IN_PROGRESS,
+                null, null, null
+        );
+        mockMvc.perform(put("/api/v1/defects/" + defect.getId())
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(unrelatedUpdate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Valid Defect Title Changed"))
+                .andExpect(jsonPath("$.data.assigneeId").value(orgMember.getId().toString()))
+                .andExpect(jsonPath("$.data.assigneeUsername").value("testmember"));
+
+        // 9. Explicit unassignment via PATCH /assign with null works
+        mockMvc.perform(patch("/api/v1/defects/" + defect.getId() + "/assign")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AssignDefectRequest(null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.assigneeId").doesNotExist());
+    }
 }
