@@ -20,11 +20,13 @@ import com.sdlc.platform.sprint.dto.UpdateSprintRequest;
 import com.sdlc.platform.sprint.model.Sprint;
 import com.sdlc.platform.sprint.model.SprintStatus;
 import com.sdlc.platform.sprint.repository.SprintRepository;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -61,7 +63,7 @@ public class SprintService {
         checkSprintManagePermission(project, currentUser);
 
         String sprintName = request.name().trim();
-        if (sprintRepository.existsByProjectIdAndName(projectId, sprintName)) {
+        if (sprintRepository.existsByProjectIdAndNameIgnoreCase(projectId, sprintName)) {
             throw new DuplicateResourceException("Sprint with name '" + sprintName + "' already exists in this project.");
         }
 
@@ -103,8 +105,12 @@ public class SprintService {
 
         checkSprintManagePermission(sprint.getProject(), currentUser);
 
+        if (request.version() != null && !Objects.equals(sprint.getVersion(), request.version())) {
+            throw new ObjectOptimisticLockingFailureException(Sprint.class, sprintId);
+        }
+
         String newName = request.name().trim();
-        if (!sprint.getName().equalsIgnoreCase(newName) && sprintRepository.existsByProjectIdAndName(sprint.getProject().getId(), newName)) {
+        if (!sprint.getName().equalsIgnoreCase(newName) && sprintRepository.existsByProjectIdAndNameIgnoreCase(sprint.getProject().getId(), newName)) {
             throw new DuplicateResourceException("Sprint with name '" + newName + "' already exists in this project.");
         }
 
@@ -121,7 +127,7 @@ public class SprintService {
             sprint.setStatus(request.status());
         }
 
-        Sprint updated = sprintRepository.save(sprint);
+        Sprint updated = sprintRepository.saveAndFlush(sprint);
         return toDetailDto(updated);
     }
 
@@ -226,7 +232,8 @@ public class SprintService {
                 completedStoryPoints,
                 sprint.getCreatedBy() != null ? sprint.getCreatedBy().getUsername() : null,
                 sprint.getCreatedAt(),
-                sprint.getUpdatedAt()
+                sprint.getUpdatedAt(),
+                sprint.getVersion()
         );
     }
 }

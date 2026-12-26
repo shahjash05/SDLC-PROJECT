@@ -35,6 +35,7 @@ import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -164,7 +165,7 @@ public class TestingService {
     // =========================================================
 
     public TestCaseDetailDto createTestCase(UUID projectId, CreateTestCaseRequest request, UserPrincipal currentUser) {
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
@@ -280,6 +281,10 @@ public class TestingService {
 
         organizationService.checkMembershipOrAdmin(testCase.getProject().getOrganization().getId(), currentUser);
 
+        if (request.version() != null && !Objects.equals(testCase.getVersion(), request.version())) {
+            throw new ObjectOptimisticLockingFailureException(TestCase.class, caseId);
+        }
+
         TestSuite suite = null;
         if (request.suiteId() != null) {
             suite = testSuiteRepository.findById(request.suiteId())
@@ -329,7 +334,7 @@ public class TestingService {
         }
         testCase.setSuite(suite);
 
-        TestCase updated = testCaseRepository.save(testCase);
+        TestCase updated = testCaseRepository.saveAndFlush(testCase);
         return toDetailDto(updated);
     }
 
@@ -377,7 +382,7 @@ public class TestingService {
         organizationService.checkMembershipOrAdmin(testCase.getProject().getOrganization().getId(), currentUser);
 
         testCase.setStatus(request.status());
-        TestCase updated = testCaseRepository.save(testCase);
+        TestCase updated = testCaseRepository.saveAndFlush(testCase);
         return toSummaryDto(updated);
     }
 
@@ -427,7 +432,7 @@ public class TestingService {
             case SKIPPED -> TestCaseStatus.SKIPPED;
         };
         testCase.setStatus(newStatus);
-        testCaseRepository.save(testCase);
+        testCaseRepository.saveAndFlush(testCase);
 
         return toTestExecutionDto(savedExecution);
     }
@@ -600,7 +605,8 @@ public class TestingService {
                 userStoryKey,
                 userStoryTitle,
                 requirementId,
-                requirementTitle
+                requirementTitle,
+                tc.getVersion()
         );
     }
 
@@ -626,7 +632,7 @@ public class TestingService {
     // =========================================================
 
     public DefectDetailDto createDefect(UUID projectId, CreateDefectRequest request, UserPrincipal currentUser) {
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
@@ -742,6 +748,10 @@ public class TestingService {
 
         organizationService.checkMembershipOrAdmin(defect.getProject().getOrganization().getId(), currentUser);
 
+        if (request.version() != null && !Objects.equals(defect.getVersion(), request.version())) {
+            throw new ObjectOptimisticLockingFailureException(Defect.class, defectId);
+        }
+
         TestCase testCase = null;
         if (request.testCaseId() != null) {
             testCase = testCaseRepository.findById(request.testCaseId())
@@ -785,7 +795,7 @@ public class TestingService {
             defect.setAssignee(assignee);
         }
 
-        Defect updated = defectRepository.save(defect);
+        Defect updated = defectRepository.saveAndFlush(defect);
         return toDefectDetailDto(updated);
     }
 
@@ -802,7 +812,7 @@ public class TestingService {
         );
 
         defect.setAssignee(assignee);
-        Defect updated = defectRepository.save(defect);
+        Defect updated = defectRepository.saveAndFlush(defect);
         return toDefectDetailDto(updated);
     }
 
@@ -831,7 +841,7 @@ public class TestingService {
             handleStatusTransition(defect, request.status());
         }
 
-        Defect updated = defectRepository.save(defect);
+        Defect updated = defectRepository.saveAndFlush(defect);
         return toDefectDetailDto(updated);
     }
 
@@ -943,7 +953,8 @@ public class TestingService {
                 d.getCreatedAt(),
                 d.getUpdatedAt(),
                 d.getResolvedAt(),
-                d.getClosedAt()
+                d.getClosedAt(),
+                d.getVersion()
         );
     }
 

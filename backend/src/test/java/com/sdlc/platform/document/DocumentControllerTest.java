@@ -581,5 +581,32 @@ class DocumentControllerTest {
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false));
+
+        // 6. Stale optimistic lock version on PUT -> 409 Conflict
+        String docDetailRes = mockMvc.perform(get("/api/v1/documents/" + docId)
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").exists())
+                .andReturn().getResponse().getContentAsString();
+        long currentVersion = objectMapper.readTree(docDetailRes).get("data").get("version").asLong();
+
+        UpdateDocumentRequest validUpdate = new UpdateDocumentRequest(
+                "Architecture Spec v2", DocumentType.TECHNICAL_SPEC, "Updated v2",
+                DiagramSyntax.MERMAID, null, "v2 update", currentVersion);
+        mockMvc.perform(put("/api/v1/documents/" + docId)
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validUpdate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentVersion").value(2));
+
+        // Re-submitting with stale version -> 409 Conflict
+        mockMvc.perform(put("/api/v1/documents/" + docId)
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validUpdate)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", containsString("modified by another user")));
     }
 }

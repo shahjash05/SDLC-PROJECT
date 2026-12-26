@@ -18,11 +18,13 @@ import com.sdlc.platform.organization.service.OrganizationService;
 import com.sdlc.platform.project.model.Project;
 import com.sdlc.platform.project.repository.ProjectRepository;
 import com.sdlc.platform.security.UserPrincipal;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -59,7 +61,7 @@ public class DocumentService {
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
 
         String title = request.title().trim();
-        if (documentRepository.existsByProjectIdAndTitle(projectId, title)) {
+        if (documentRepository.existsByProjectIdAndTitleIgnoreCase(projectId, title)) {
             throw new DuplicateResourceException("Document with title '" + title + "' already exists in this project.");
         }
 
@@ -120,10 +122,18 @@ public class DocumentService {
 
         organizationService.checkMembershipOrAdmin(document.getProject().getOrganization().getId(), currentUser);
 
+        if (request.version() != null && !Objects.equals(document.getVersion(), request.version())) {
+            throw new ObjectOptimisticLockingFailureException(Document.class, documentId);
+        }
+
         String newTitle = request.title().trim();
         if (!document.getTitle().equalsIgnoreCase(newTitle)
-                && documentRepository.existsByProjectIdAndTitle(document.getProject().getId(), newTitle)) {
+                && documentRepository.existsByProjectIdAndTitleIgnoreCase(document.getProject().getId(), newTitle)) {
             throw new DuplicateResourceException("Document with title '" + newTitle + "' already exists in this project.");
+        }
+
+        if (request.status() != null) {
+            checkAdrDecisionPermission(document, request.status(), currentUser);
         }
 
         User author = userRepository.findById(currentUser.getId()).orElse(null);
@@ -140,11 +150,11 @@ public class DocumentService {
             document.setDiagramSyntax(request.diagramSyntax());
         }
         if (request.status() != null) {
-            checkAdrDecisionPermission(document, request.status(), currentUser);
             document.setStatus(request.status());
         }
 
-        Document updated = documentRepository.save(document);
+        // Flush Document update before inserting DocumentVersion so @Version checks fire cleanly first
+        Document updated = documentRepository.saveAndFlush(document);
 
         // Snapshot new version
         String summary = request.changeSummary() != null && !request.changeSummary().isBlank()
@@ -175,7 +185,7 @@ public class DocumentService {
             checkAdrDecisionPermission(document, request.status(), currentUser);
             document.setStatus(request.status());
         }
-        Document updated = documentRepository.save(document);
+        Document updated = documentRepository.saveAndFlush(document);
         return toSummaryDto(updated);
     }
 
@@ -316,7 +326,8 @@ public class DocumentService {
                 document.getCreatedBy() != null ? document.getCreatedBy().getUsername() : null,
                 versions,
                 document.getCreatedAt(),
-                document.getUpdatedAt()
+                document.getUpdatedAt(),
+                document.getVersion()
         );
     }
 

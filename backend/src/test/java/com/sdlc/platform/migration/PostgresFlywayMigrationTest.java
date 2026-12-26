@@ -34,7 +34,7 @@ class PostgresFlywayMigrationTest {
 
         MigrationInfo[] appliedMigrations = flyway.info().applied();
 
-        assertTrue(appliedMigrations.length >= 9, "Expected at least V1 through V9 migrations to be applied");
+        assertTrue(appliedMigrations.length >= 10, "Expected at least V1 through V10 migrations to be applied");
 
         MigrationInfo v1 = appliedMigrations[0];
         assertEquals("1", v1.getVersion().getVersion());
@@ -80,5 +80,10 @@ class PostgresFlywayMigrationTest {
         assertEquals("9", v9.getVersion().getVersion());
         assertEquals("test case traceability schema", v9.getDescription());
         assertEquals(MigrationState.SUCCESS, v9.getState());
+
+        MigrationInfo v10 = appliedMigrations[9];
+        assertEquals("10", v10.getVersion().getVersion());
+        assertEquals("concurrency and integrity constraints", v10.getDescription());
+        assertEquals(MigrationState.SUCCESS, v10.getState());
     }
 }

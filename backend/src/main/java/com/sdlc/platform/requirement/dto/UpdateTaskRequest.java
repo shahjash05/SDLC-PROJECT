@@ -26,5 +26,18 @@ public record UpdateTaskRequest(
         @DecimalMax(value = "999.99", message = "Actual hours cannot exceed 999.99")
         BigDecimal actualHours,
 
-        UUID assigneeId
-) {}
+        UUID assigneeId,
+
+        Long version
+) {
+    public UpdateTaskRequest(
+            String title,
+            String description,
+            TaskStatus status,
+            BigDecimal estimatedHours,
+            BigDecimal actualHours,
+            UUID assigneeId
+    ) {
+        this(title, description, status, estimatedHours, actualHours, assigneeId, null);
+    }
+}

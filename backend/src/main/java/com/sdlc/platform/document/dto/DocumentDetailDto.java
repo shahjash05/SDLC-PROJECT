@@ -21,5 +21,26 @@ public record DocumentDetailDto(
         String createdByUsername,
         List<DocumentVersionDto> recentVersions,
         Instant createdAt,
-        Instant updatedAt
-) {}
+        Instant updatedAt,
+        Long version
+) {
+    public DocumentDetailDto(
+            UUID id,
+            UUID projectId,
+            String projectKey,
+            String projectName,
+            String title,
+            DocumentType type,
+            String content,
+            DiagramSyntax diagramSyntax,
+            int currentVersion,
+            DocumentStatus status,
+            String createdByUsername,
+            List<DocumentVersionDto> recentVersions,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this(id, projectId, projectKey, projectName, title, type, content, diagramSyntax,
+                currentVersion, status, createdByUsername, recentVersions, createdAt, updatedAt, null);
+    }
+}

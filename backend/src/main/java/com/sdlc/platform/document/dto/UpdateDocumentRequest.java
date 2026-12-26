@@ -20,5 +20,18 @@ public record UpdateDocumentRequest(
         DocumentStatus status,
 
         @Size(max = 500, message = "Change summary cannot exceed 500 characters")
-        String changeSummary
-) {}
+        String changeSummary,
+
+        Long version
+) {
+    public UpdateDocumentRequest(
+            String title,
+            DocumentType type,
+            String content,
+            DiagramSyntax diagramSyntax,
+            DocumentStatus status,
+            String changeSummary
+    ) {
+        this(title, type, content, diagramSyntax, status, changeSummary, null);
+    }
+}

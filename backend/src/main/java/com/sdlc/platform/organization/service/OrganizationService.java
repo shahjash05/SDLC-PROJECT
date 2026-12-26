@@ -168,7 +168,7 @@ public class OrganizationService {
     }
 
     public void removeMember(UUID orgId, UUID targetUserId, UserPrincipal currentUser) {
-        Organization org = organizationRepository.findById(orgId)
+        organizationRepository.findByIdForUpdate(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization", "id", orgId));
 
         OrganizationMember targetMember = organizationMemberRepository
@@ -189,6 +189,17 @@ public class OrganizationService {
             if (ownerCount <= 1) {
                 throw new DuplicateResourceException("Cannot remove the only owner of an organization.");
             }
+        }
+
+        // Remove stale team memberships and leader references within this organization
+        List<com.sdlc.platform.team.model.Team> orgTeams = teamRepository.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        for (com.sdlc.platform.team.model.Team team : orgTeams) {
+            if (team.getLeader() != null && team.getLeader().getId().equals(targetUserId)) {
+                team.setLeader(null);
+                teamRepository.save(team);
+            }
+            teamMemberRepository.findByTeamIdAndUserId(team.getId(), targetUserId)
+                    .ifPresent(teamMemberRepository::delete);
         }
 
         organizationMemberRepository.delete(targetMember);

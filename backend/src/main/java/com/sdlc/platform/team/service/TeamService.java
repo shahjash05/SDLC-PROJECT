@@ -69,7 +69,7 @@ public class TeamService {
         }
 
         String teamName = request.name().trim();
-        if (teamRepository.existsByOrganizationIdAndName(orgId, teamName)) {
+        if (teamRepository.existsByOrganizationIdAndNameIgnoreCase(orgId, teamName)) {
             throw new DuplicateResourceException("Team with name '" + teamName + "' already exists in this organization.");
         }
 
@@ -120,7 +120,7 @@ public class TeamService {
         checkTeamAdminPermission(team, currentUser);
 
         String newName = request.name().trim();
-        if (!team.getName().equalsIgnoreCase(newName) && teamRepository.existsByOrganizationIdAndName(team.getOrganization().getId(), newName)) {
+        if (!team.getName().equalsIgnoreCase(newName) && teamRepository.existsByOrganizationIdAndNameIgnoreCase(team.getOrganization().getId(), newName)) {
             throw new DuplicateResourceException("Team with name '" + newName + "' already exists in this organization.");
         }
 
@@ -201,6 +201,11 @@ public class TeamService {
         boolean isSelf = currentUser.getId().equals(targetUserId);
         if (!isSelf) {
             checkTeamAdminPermission(team, currentUser);
+        }
+
+        if (team.getLeader() != null && team.getLeader().getId().equals(targetUserId)) {
+            team.setLeader(null);
+            teamRepository.save(team);
         }
 
         teamMemberRepository.delete(targetMember);

@@ -71,6 +71,10 @@ public class TestCase {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public TestCase() {}
 
     public TestCase(Project project, TestSuite suite, int caseNumber, String title,
@@ -222,6 +226,14 @@ public class TestCase {
 
     public void setRequirement(Document requirement) {
         this.requirement = requirement;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     @Override

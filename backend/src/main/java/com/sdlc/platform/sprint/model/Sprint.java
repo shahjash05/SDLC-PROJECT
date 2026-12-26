@@ -51,6 +51,10 @@ public class Sprint {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public Sprint() {}
 
     public Sprint(Project project, String name, String goal, LocalDate startDate, LocalDate endDate, User createdBy) {
@@ -155,6 +159,14 @@ public class Sprint {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     @Override

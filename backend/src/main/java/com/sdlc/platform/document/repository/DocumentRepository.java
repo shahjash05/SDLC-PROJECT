@@ -13,4 +13,5 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     List<Document> findByProjectIdOrderByUpdatedAtDesc(UUID projectId);
     List<Document> findByProjectIdAndTypeOrderByUpdatedAtDesc(UUID projectId, DocumentType type);
     boolean existsByProjectIdAndTitle(UUID projectId, String title);
+    boolean existsByProjectIdAndTitleIgnoreCase(UUID projectId, String title);
 }

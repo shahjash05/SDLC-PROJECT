@@ -21,5 +21,22 @@ public record UpdateDefectRequest(
         DefectStatus status,
         UUID assigneeId,
         UUID testCaseId,
-        UUID testExecutionId
-) {}
+        UUID testExecutionId,
+        Long version
+) {
+    public UpdateDefectRequest(
+            String title,
+            String description,
+            String stepsToReproduce,
+            String expectedResult,
+            String actualResult,
+            DefectSeverity severity,
+            TestPriority priority,
+            DefectStatus status,
+            UUID assigneeId,
+            UUID testCaseId,
+            UUID testExecutionId
+    ) {
+        this(title, description, stepsToReproduce, expectedResult, actualResult, severity, priority, status, assigneeId, testCaseId, testExecutionId, null);
+    }
+}

@@ -18,6 +18,8 @@ public interface SprintRepository extends JpaRepository<Sprint, UUID> {
 
     boolean existsByProjectIdAndName(UUID projectId, String name);
 
+    boolean existsByProjectIdAndNameIgnoreCase(UUID projectId, String name);
+
     long countByProjectId(UUID projectId);
 
     Optional<Sprint> findByProjectIdAndStatusOrderByIdDesc(UUID projectId, SprintStatus status);

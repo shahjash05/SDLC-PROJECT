@@ -15,5 +15,21 @@ public record TaskDto(
         BigDecimal actualHours,
         UUID assigneeId,
         String assigneeUsername,
-        Instant createdAt
-) {}
+        Instant createdAt,
+        Long version
+) {
+    public TaskDto(
+            UUID id,
+            UUID storyId,
+            String title,
+            String description,
+            TaskStatus status,
+            BigDecimal estimatedHours,
+            BigDecimal actualHours,
+            UUID assigneeId,
+            String assigneeUsername,
+            Instant createdAt
+    ) {
+        this(id, storyId, title, description, status, estimatedHours, actualHours, assigneeId, assigneeUsername, createdAt, null);
+    }
+}

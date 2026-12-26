@@ -27,5 +27,20 @@ public record UpdateStoryRequest(
 
         UUID sprintId,
 
-        UUID assigneeId
-) {}
+        UUID assigneeId,
+
+        Long version
+) {
+    public UpdateStoryRequest(
+            String title,
+            String description,
+            String acceptanceCriteria,
+            StoryStatus status,
+            StoryPriority priority,
+            Integer storyPoints,
+            UUID sprintId,
+            UUID assigneeId
+    ) {
+        this(title, description, acceptanceCriteria, status, priority, storyPoints, sprintId, assigneeId, null);
+    }
+}

@@ -17,5 +17,11 @@ public record UpdateSprintRequest(
 
         LocalDate endDate,
 
-        SprintStatus status
-) {}
+        SprintStatus status,
+
+        Long version
+) {
+    public UpdateSprintRequest(String name, String goal, LocalDate startDate, LocalDate endDate, SprintStatus status) {
+        this(name, goal, startDate, endDate, status, null);
+    }
+}

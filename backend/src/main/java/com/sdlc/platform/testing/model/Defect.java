@@ -79,6 +79,10 @@ public class Defect {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public Defect() {}
 
     public Defect(Project project, int defectNumber, String title, String description,
@@ -260,6 +264,14 @@ public class Defect {
 
     public void setClosedAt(Instant closedAt) {
         this.closedAt = closedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     @Override

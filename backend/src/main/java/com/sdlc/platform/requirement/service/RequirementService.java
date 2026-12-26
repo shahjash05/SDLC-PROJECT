@@ -16,11 +16,13 @@ import com.sdlc.platform.requirement.repository.UserStoryRepository;
 import com.sdlc.platform.security.UserPrincipal;
 import com.sdlc.platform.sprint.model.Sprint;
 import com.sdlc.platform.sprint.repository.SprintRepository;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -54,7 +56,7 @@ public class RequirementService {
     }
 
     public StoryDetailDto createStory(UUID projectId, CreateStoryRequest request, UserPrincipal currentUser) {
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
@@ -131,9 +133,7 @@ public class RequirementService {
         }
 
         List<UserStory> stories;
-        if (Boolean.TRUE.equals(backlogOnly) && sprintId != null) {
-            stories = List.of();
-        } else if (Boolean.TRUE.equals(backlogOnly)) {
+        if (Boolean.TRUE.equals(backlogOnly)) {
             stories = status != null
                     ? userStoryRepository.findByProjectIdAndSprintIsNullAndStatusOrderByStoryNumberAsc(projectId, status)
                     : userStoryRepository.findByProjectIdAndSprintIsNullOrderByStoryNumberAsc(projectId);
@@ -164,6 +164,10 @@ public class RequirementService {
                 .orElseThrow(() -> new ResourceNotFoundException("UserStory", "id", storyId));
 
         organizationService.checkMembershipOrAdmin(story.getProject().getOrganization().getId(), currentUser);
+
+        if (request.version() != null && !Objects.equals(story.getVersion(), request.version())) {
+            throw new ObjectOptimisticLockingFailureException(UserStory.class, storyId);
+        }
 
         story.setTitle(request.title().trim());
         story.setDescription(request.description());
@@ -202,7 +206,7 @@ public class RequirementService {
             story.setAssignee(null);
         }
 
-        UserStory updated = userStoryRepository.save(story);
+        UserStory updated = userStoryRepository.saveAndFlush(story);
         return toDetailDto(updated);
     }
 
@@ -213,7 +217,7 @@ public class RequirementService {
         organizationService.checkMembershipOrAdmin(story.getProject().getOrganization().getId(), currentUser);
 
         story.setStatus(request.status());
-        UserStory updated = userStoryRepository.save(story);
+        UserStory updated = userStoryRepository.saveAndFlush(story);
         return toSummaryDto(updated);
     }
 
@@ -271,6 +275,10 @@ public class RequirementService {
 
         organizationService.checkMembershipOrAdmin(task.getStory().getProject().getOrganization().getId(), currentUser);
 
+        if (request.version() != null && !Objects.equals(task.getVersion(), request.version())) {
+            throw new ObjectOptimisticLockingFailureException(TaskItem.class, taskId);
+        }
+
         task.setTitle(request.title().trim());
         task.setDescription(request.description());
         if (request.status() != null) {
@@ -293,7 +301,7 @@ public class RequirementService {
             task.setAssignee(null);
         }
 
-        TaskItem updated = taskItemRepository.save(task);
+        TaskItem updated = taskItemRepository.saveAndFlush(task);
         return toTaskDto(updated);
     }
 
@@ -385,7 +393,8 @@ public class RequirementService {
                 story.getCreatedBy() != null ? story.getCreatedBy().getUsername() : null,
                 tasks,
                 story.getCreatedAt(),
-                story.getUpdatedAt()
+                story.getUpdatedAt(),
+                story.getVersion()
         );
     }
 
@@ -400,7 +409,8 @@ public class RequirementService {
                 task.getActualHours(),
                 task.getAssignee() != null ? task.getAssignee().getId() : null,
                 task.getAssignee() != null ? task.getAssignee().getUsername() : null,
-                task.getCreatedAt()
+                task.getCreatedAt(),
+                task.getVersion()
         );
     }
 }

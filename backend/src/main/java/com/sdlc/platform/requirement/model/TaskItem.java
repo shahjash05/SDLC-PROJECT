@@ -48,6 +48,10 @@ public class TaskItem {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public TaskItem() {}
 
     public TaskItem(UserStory story, String title, String description, BigDecimal estimatedHours, User assignee) {
@@ -151,6 +155,14 @@ public class TaskItem {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     @Override

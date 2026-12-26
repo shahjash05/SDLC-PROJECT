@@ -17,6 +17,8 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
 
     boolean existsByOrganizationIdAndName(UUID organizationId, String name);
 
+    boolean existsByOrganizationIdAndNameIgnoreCase(UUID organizationId, String name);
+
     Optional<Team> findByOrganizationIdAndName(UUID organizationId, String name);
 
     @Query("SELECT tm.team FROM TeamMember tm WHERE tm.user.id = :userId ORDER BY tm.team.createdAt DESC")

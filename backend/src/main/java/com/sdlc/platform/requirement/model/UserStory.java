@@ -66,6 +66,10 @@ public class UserStory {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public UserStory() {}
 
     public UserStory(Project project, Integer storyNumber, String title, String description,
@@ -207,6 +211,14 @@ public class UserStory {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     @Override
