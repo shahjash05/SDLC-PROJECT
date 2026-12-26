@@ -262,4 +262,70 @@ class SprintControllerTest {
                         .header("Authorization", ownerToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void sprintValidation_invalidUuidEnumDatesAndJson_return400() throws Exception {
+        // 1. Malformed UUID path parameter -> 400
+        mockMvc.perform(get("/api/v1/sprints/invalid-uuid-value")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("Invalid UUID")));
+
+        // 2. End date before start date on create -> 400 (previously 409)
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/sprints")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Bad Range Sprint",
+                                  "goal": "Invalid range",
+                                  "startDate": "2026-06-15",
+                                  "endDate": "2026-06-01"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("cannot be earlier than start date")));
+
+        // 3. Create valid sprint, then send invalid enum on status update and bad date range on PUT
+        String createdJson = mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/sprints")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Valid Sprint",
+                                  "goal": "Validation check",
+                                  "startDate": "2026-06-01",
+                                  "endDate": "2026-06-15"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String sprintId = objectMapper.readTree(createdJson).get("data").get("id").asText();
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/sprints/" + sprintId)
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Valid Sprint", "status": "UNKNOWN_STATUS" }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("Invalid value for field 'status'")));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/sprints/" + sprintId)
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Valid Sprint",
+                                  "startDate": "2026-06-20",
+                                  "endDate": "2026-06-10"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("cannot be earlier than start date")));
+    }
 }

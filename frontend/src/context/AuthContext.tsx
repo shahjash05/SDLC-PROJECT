@@ -12,6 +12,7 @@ import type {
   UserSummary,
 } from '../types/auth';
 import * as authApi from '../api/auth';
+import { AUTH_UNAUTHORIZED_EVENT } from '../api/client';
 
 export interface AuthContextType {
   user: UserSummary | null;
@@ -68,8 +69,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     initSession();
 
+    const handleUnauthorized = () => {
+      if (isMounted) {
+        setToken(null);
+        setUser(null);
+        setError('Your session has expired. Please sign in again.');
+      }
+    };
+
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+
     return () => {
       isMounted = false;
+      window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
     };
   }, []);
 

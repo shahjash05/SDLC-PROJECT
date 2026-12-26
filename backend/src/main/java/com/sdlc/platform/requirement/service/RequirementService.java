@@ -117,6 +117,10 @@ public class RequirementService {
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
 
+        if (Boolean.TRUE.equals(backlogOnly) && sprintId != null) {
+            throw new IllegalArgumentException("Cannot combine backlogOnly=true with sprintId filter.");
+        }
+
         if (sprintId != null) {
             Sprint sprint = sprintRepository.findById(sprintId)
                     .orElseThrow(() -> new ResourceNotFoundException("Sprint", "id", sprintId));

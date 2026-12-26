@@ -1,4 +1,11 @@
-import { API_BASE_URL, type ApiResponse } from './client';
+import {
+  API_BASE_URL,
+  ApiClientError,
+  clearStoredAccessToken,
+  getStoredAccessToken,
+  setStoredAccessToken,
+  type ApiResponse,
+} from './client';
 import type {
   AuthResponseData,
   LoginPayload,
@@ -6,43 +13,29 @@ import type {
   UserSummary,
 } from '../types/auth';
 
-const TOKEN_KEY = 'sdlc_access_token';
-
-/**
- * Token management utilities (localStorage backed)
- */
 export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return getStoredAccessToken();
 }
 
 export function setStoredToken(token: string): void {
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    // ignore local storage errors in constrained environments
-  }
+  setStoredAccessToken(token);
 }
 
 export function clearStoredToken(): void {
-  try {
-    localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // ignore local storage errors
-  }
+  clearStoredAccessToken();
 }
 
 /**
- * Helper to parse backend error responses cleanly.
+ * Helper to parse backend error responses safely without exposing raw HTML/stack traces.
  */
 async function extractErrorMessage(response: Response, fallback: string): Promise<string> {
+  if (response.status >= 500) {
+    return 'A server error occurred. Please try again later.';
+  }
   try {
-    const errorJson = (await response.json()) as ApiResponse<unknown>;
+    const errorJson = (await response.json()) as Partial<ApiResponse<unknown>>;
     if (errorJson && typeof errorJson.message === 'string' && errorJson.message.trim().length > 0) {
-      return errorJson.message;
+      return errorJson.message.trim();
     }
   } catch {
     // Not valid JSON, use fallback
@@ -55,17 +48,22 @@ async function extractErrorMessage(response: Response, fallback: string): Promis
  * Note: Server strictly assigns ROLE_DEVELOPER.
  */
 export async function register(payload: RegisterPayload): Promise<AuthResponseData> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new ApiClientError('Unable to reach the server. Please check your connection and try again.', 0);
+  }
 
   if (!response.ok) {
-    const message = await extractErrorMessage(response, `Registration failed (${response.status})`);
-    throw new Error(message);
+    const message = await extractErrorMessage(response, 'Registration failed. Please check your details.');
+    throw new ApiClientError(message, response.status);
   }
 
   const json = (await response.json()) as ApiResponse<AuthResponseData>;
@@ -76,17 +74,22 @@ export async function register(payload: RegisterPayload): Promise<AuthResponseDa
  * Authenticate with username or email and password.
  */
 export async function login(payload: LoginPayload): Promise<AuthResponseData> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new ApiClientError('Unable to reach the server. Please check your connection and try again.', 0);
+  }
 
   if (!response.ok) {
     const message = await extractErrorMessage(response, 'Invalid username/email or password.');
-    throw new Error(message);
+    throw new ApiClientError(message, response.status);
   }
 
   const json = (await response.json()) as ApiResponse<AuthResponseData>;
@@ -99,24 +102,31 @@ export async function login(payload: LoginPayload): Promise<AuthResponseData> {
 export async function getCurrentUser(tokenOverride?: string): Promise<UserSummary> {
   const token = tokenOverride ?? getStoredToken();
   if (!token) {
-    throw new Error('No authentication token available');
+    throw new ApiClientError('No authentication token available', 401);
   }
 
-  const response = await fetch(`${API_BASE_URL}/auth/me`, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/me`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    throw new ApiClientError('Unable to reach the server. Please check your connection and try again.', 0);
+  }
 
   if (response.status === 401) {
-    clearStoredToken();
-    throw new Error('Session expired or unauthorized');
+    if (!tokenOverride || tokenOverride === getStoredToken()) {
+      clearStoredToken();
+    }
+    throw new ApiClientError('Session expired or unauthorized', 401);
   }
 
   if (!response.ok) {
-    const message = await extractErrorMessage(response, `Failed to load profile (${response.status})`);
-    throw new Error(message);
+    const message = await extractErrorMessage(response, 'Failed to load user profile.');
+    throw new ApiClientError(message, response.status);
   }
 
   const json = (await response.json()) as ApiResponse<UserSummary>;

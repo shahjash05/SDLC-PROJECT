@@ -1,10 +1,12 @@
 package com.sdlc.platform.document.controller;
 
 import com.sdlc.platform.common.ApiResponse;
+import com.sdlc.platform.common.RequestValidationUtils;
 import com.sdlc.platform.document.dto.*;
 import com.sdlc.platform.document.model.DocumentType;
 import com.sdlc.platform.document.service.DocumentService;
 import com.sdlc.platform.security.UserPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -34,12 +37,16 @@ public class DocumentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Document created successfully", doc));
     }
 
+    private static final Set<String> ALLOWED_DOCUMENT_FILTER_PARAMS = Set.of("type");
+
     @GetMapping("/projects/{projectId}/documents")
     public ResponseEntity<ApiResponse<List<DocumentSummaryDto>>> getDocumentsForProject(
             @PathVariable UUID projectId,
             @RequestParam(required = false) DocumentType type,
-            @AuthenticationPrincipal UserPrincipal currentUser
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            HttpServletRequest httpRequest
     ) {
+        RequestValidationUtils.validateAllowedQueryParams(httpRequest, ALLOWED_DOCUMENT_FILTER_PARAMS);
         List<DocumentSummaryDto> docs = documentService.getDocumentsForProject(projectId, type, currentUser);
         return ResponseEntity.ok(ApiResponse.ok(docs));
     }
@@ -88,6 +95,9 @@ public class DocumentController {
             @PathVariable int versionNumber,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
+        if (versionNumber < 1) {
+            throw new IllegalArgumentException("Version number must be at least 1.");
+        }
         DocumentVersionDto version = documentService.getDocumentVersion(id, versionNumber, currentUser);
         return ResponseEntity.ok(ApiResponse.ok(version));
     }

@@ -1,10 +1,12 @@
 package com.sdlc.platform.requirement.controller;
 
 import com.sdlc.platform.common.ApiResponse;
+import com.sdlc.platform.common.RequestValidationUtils;
 import com.sdlc.platform.requirement.dto.*;
 import com.sdlc.platform.requirement.model.StoryStatus;
 import com.sdlc.platform.requirement.service.RequirementService;
 import com.sdlc.platform.security.UserPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -36,14 +39,18 @@ public class RequirementController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("User story created successfully", story));
     }
 
+    private static final Set<String> ALLOWED_STORY_FILTER_PARAMS = Set.of("sprintId", "backlogOnly", "status");
+
     @GetMapping("/projects/{projectId}/stories")
     public ResponseEntity<ApiResponse<List<StorySummaryDto>>> getStoriesForProject(
             @PathVariable UUID projectId,
             @RequestParam(required = false) UUID sprintId,
             @RequestParam(required = false) Boolean backlogOnly,
             @RequestParam(required = false) StoryStatus status,
-            @AuthenticationPrincipal UserPrincipal currentUser
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            HttpServletRequest httpRequest
     ) {
+        RequestValidationUtils.validateAllowedQueryParams(httpRequest, ALLOWED_STORY_FILTER_PARAMS);
         List<StorySummaryDto> stories = requirementService.getStoriesForProject(projectId, sprintId, backlogOnly, status, currentUser);
         return ResponseEntity.ok(ApiResponse.ok(stories));
     }

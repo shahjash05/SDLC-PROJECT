@@ -31,7 +31,10 @@ import com.sdlc.platform.requirement.repository.UserStoryRepository;
 import com.sdlc.platform.testing.model.DefectSeverity;
 import com.sdlc.platform.testing.model.DefectStatus;
 import com.sdlc.platform.testing.repository.DefectRepository;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -234,17 +237,31 @@ public class TestingService {
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
 
-        List<TestCase> cases;
         if (suiteId != null) {
-            cases = testCaseRepository.findByProjectIdAndSuiteIdOrderByCaseNumberAsc(projectId, suiteId);
-        } else if (status != null) {
-            cases = testCaseRepository.findByProjectIdAndStatusOrderByCaseNumberAsc(projectId, status);
-        } else if (priority != null) {
-            cases = testCaseRepository.findByProjectIdAndPriorityOrderByCaseNumberAsc(projectId, priority);
-        } else {
-            cases = testCaseRepository.findByProjectIdOrderByCaseNumberAsc(projectId);
+            TestSuite suite = testSuiteRepository.findById(suiteId)
+                    .orElseThrow(() -> new ResourceNotFoundException("TestSuite", "id", suiteId));
+            organizationService.checkMembershipOrAdmin(suite.getProject().getOrganization().getId(), currentUser);
+            if (!suite.getProject().getId().equals(projectId)) {
+                throw new ResourceNotFoundException("TestSuite", "id", suiteId);
+            }
         }
 
+        Specification<TestCase> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("project").get("id"), projectId));
+            if (suiteId != null) {
+                predicates.add(cb.equal(root.get("suite").get("id"), suiteId));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (priority != null) {
+                predicates.add(cb.equal(root.get("priority"), priority));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        List<TestCase> cases = testCaseRepository.findAll(spec, Sort.by(Sort.Direction.ASC, "caseNumber"));
         return cases.stream().map(this::toSummaryDto).toList();
     }
 
@@ -677,23 +694,25 @@ public class TestingService {
 
         organizationService.checkMembershipOrAdmin(project.getOrganization().getId(), currentUser);
 
-        List<Defect> defects;
-        if (status != null) {
-            defects = defectRepository.findByProjectIdAndStatusOrderByDefectNumberDesc(projectId, status);
-        } else if (severity != null) {
-            defects = defectRepository.findByProjectIdAndSeverityOrderByDefectNumberDesc(projectId, severity);
-        } else if (priority != null) {
-            defects = defectRepository.findByProjectIdAndPriorityOrderByDefectNumberDesc(projectId, priority);
-        } else {
-            defects = defectRepository.findByProjectIdOrderByDefectNumberDesc(projectId);
-        }
+        Specification<Defect> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("project").get("id"), projectId));
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (severity != null) {
+                predicates.add(cb.equal(root.get("severity"), severity));
+            }
+            if (priority != null) {
+                predicates.add(cb.equal(root.get("priority"), priority));
+            }
+            if (assigneeId != null) {
+                predicates.add(cb.equal(root.get("assignee").get("id"), assigneeId));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
 
-        if (assigneeId != null) {
-            defects = defects.stream()
-                    .filter(d -> d.getAssignee() != null && d.getAssignee().getId().equals(assigneeId))
-                    .toList();
-        }
-
+        List<Defect> defects = defectRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "defectNumber"));
         return defects.stream().map(this::toDefectSummaryDto).toList();
     }
 

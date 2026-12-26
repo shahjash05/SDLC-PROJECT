@@ -4,6 +4,7 @@ import com.sdlc.platform.testing.model.TestCase;
 import com.sdlc.platform.testing.model.TestCaseStatus;
 import com.sdlc.platform.testing.model.TestPriority;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,7 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface TestCaseRepository extends JpaRepository<TestCase, UUID> {
+public interface TestCaseRepository extends JpaRepository<TestCase, UUID>, JpaSpecificationExecutor<TestCase> {
 
     List<TestCase> findByProjectIdOrderByCaseNumberAsc(UUID projectId);
 

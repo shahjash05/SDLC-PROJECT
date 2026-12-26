@@ -210,4 +210,54 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.data.username").value("metester"))
                 .andExpect(jsonPath("$.data.roles", hasItem("ROLE_DEVELOPER")));
     }
+
+    @Test
+    void disabledOrDeletedUserJwt_andBadLogin_return401WithApiResponse() throws Exception {
+        String registerBody = """
+                {
+                  "email": "disabled.test@example.com",
+                  "username": "disabledtester",
+                  "password": "Password123!",
+                  "fullName": "Disabled Tester"
+                }
+                """;
+        var result = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String token = objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("data").get("accessToken").asText();
+
+        // Disable user after token was issued -> JWT filter rejects and returns 401
+        var user = userRepository.findByEmailIgnoreCase("disabled.test@example.com").orElseThrow();
+        user.setEnabled(false);
+        userRepository.saveAndFlush(user);
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // Wrong password returns 401 via AuthenticationException handler
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "usernameOrEmail": "disabled.test@example.com",
+                                  "password": "WrongPassword!"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // Deleted user with lingering JWT returns 401 cleanly instead of 500
+        userRepository.delete(user);
+        userRepository.flush();
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+    }
 }

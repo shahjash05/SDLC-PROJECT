@@ -66,7 +66,7 @@ public class SprintService {
         }
 
         if (request.startDate() != null && request.endDate() != null && request.endDate().isBefore(request.startDate())) {
-            throw new DuplicateResourceException("Sprint end date cannot be earlier than start date.");
+            throw new IllegalArgumentException("Sprint end date cannot be earlier than start date.");
         }
 
         User creator = userRepository.findById(currentUser.getId()).orElse(null);
@@ -109,7 +109,7 @@ public class SprintService {
         }
 
         if (request.startDate() != null && request.endDate() != null && request.endDate().isBefore(request.startDate())) {
-            throw new DuplicateResourceException("Sprint end date cannot be earlier than start date.");
+            throw new IllegalArgumentException("Sprint end date cannot be earlier than start date.");
         }
 
         sprint.setName(newName);

@@ -519,4 +519,67 @@ class DocumentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REJECTED"));
     }
+
+    @Test
+    void phase2_validationAndErrorHandling_returnsConsistentErrors() throws Exception {
+        // 1. Unsupported query parameter on document list -> 400
+        mockMvc.perform(get("/api/v1/projects/" + testProject.getId() + "/documents")
+                        .param("unsupportedParam", "abc")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", containsString("Unsupported query parameter")));
+
+        // 2. Invalid DocumentType enum query parameter -> 400
+        mockMvc.perform(get("/api/v1/projects/" + testProject.getId() + "/documents")
+                        .param("type", "NOT_A_DOC_TYPE")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", containsString("Invalid value for parameter 'type'")));
+
+        // 3. Malformed UUID path parameter -> 400 without exposing Java internals
+        mockMvc.perform(get("/api/v1/documents/not-a-valid-uuid")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", containsString("Invalid UUID")))
+                .andExpect(jsonPath("$.message", not(containsString("java.util.UUID"))));
+
+        // 4. Create a document, then test versionNumber < 1 and duplicate title conflict (409)
+        CreateDocumentRequest createReq = new CreateDocumentRequest(
+                "Architecture Spec",
+                DocumentType.TECHNICAL_SPEC,
+                "Initial content",
+                DiagramSyntax.MERMAID
+        );
+        String createRes = mockMvc.perform(post("/api/v1/projects/" + testProject.getId() + "/documents")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String docId = objectMapper.readTree(createRes).get("data").get("id").asText();
+
+        // Version number < 1 -> 400
+        mockMvc.perform(get("/api/v1/documents/" + docId + "/versions/0")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", containsString("Version number")));
+
+        // Duplicate document title in same project -> 409 Conflict
+        mockMvc.perform(post("/api/v1/projects/" + testProject.getId() + "/documents")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // 5. Nonexistent document UUID -> 404 Not Found
+        mockMvc.perform(get("/api/v1/documents/" + UUID.randomUUID())
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false));
+    }
 }

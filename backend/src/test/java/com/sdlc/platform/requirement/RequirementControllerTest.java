@@ -407,4 +407,62 @@ class RequirementControllerTest {
                         .header("Authorization", devToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void storyAndTaskFilteringAndValidation_invalidParamsAndRanges_return400() throws Exception {
+        // 1. Unsupported query param on /stories -> 400
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories")
+                        .param("sort", "nonexistent")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("Unsupported query parameter")));
+
+        // 2. Invalid StoryStatus enum query param -> 400
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories")
+                        .param("status", "NOT_A_STORY_STATUS")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("Invalid value for parameter 'status'")));
+
+        // 3. Conflicting backlogOnly=true with sprintId -> 400
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories")
+                        .param("backlogOnly", "true")
+                        .param("sprintId", sprint.getId().toString())
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // 4. Malformed sprintId UUID -> 400
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/stories")
+                        .param("sprintId", "bad-uuid")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("Invalid UUID")));
+
+        // 5. Task estimatedHours exceeding NUMERIC(5,2) max (999.99) -> 400
+        String storyRes = mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/stories")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "title": "Task Range Story", "storyPoints": 3 }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String storyId = objectMapper.readTree(storyRes).get("data").get("id").asText();
+
+        mockMvc.perform(post("/api/v1/stories/" + storyId + "/tasks")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Overestimated Task",
+                                  "estimatedHours": 1000.00
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
 }

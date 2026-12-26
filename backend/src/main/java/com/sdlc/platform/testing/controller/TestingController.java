@@ -1,6 +1,7 @@
 package com.sdlc.platform.testing.controller;
 
 import com.sdlc.platform.common.ApiResponse;
+import com.sdlc.platform.common.RequestValidationUtils;
 import com.sdlc.platform.security.UserPrincipal;
 import com.sdlc.platform.testing.dto.*;
 import com.sdlc.platform.testing.model.DefectSeverity;
@@ -8,6 +9,7 @@ import com.sdlc.platform.testing.model.DefectStatus;
 import com.sdlc.platform.testing.model.TestCaseStatus;
 import com.sdlc.platform.testing.model.TestPriority;
 import com.sdlc.platform.testing.service.TestingService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -92,14 +95,19 @@ public class TestingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Test case created successfully", testCase));
     }
 
+    private static final Set<String> ALLOWED_TEST_CASE_FILTER_PARAMS = Set.of("suiteId", "status", "priority");
+    private static final Set<String> ALLOWED_DEFECT_FILTER_PARAMS = Set.of("status", "severity", "priority", "assigneeId");
+
     @GetMapping("/projects/{projectId}/test-cases")
     public ResponseEntity<ApiResponse<List<TestCaseSummaryDto>>> getTestCasesForProject(
             @PathVariable UUID projectId,
             @RequestParam(required = false) UUID suiteId,
             @RequestParam(required = false) TestCaseStatus status,
             @RequestParam(required = false) TestPriority priority,
-            @AuthenticationPrincipal UserPrincipal currentUser
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            HttpServletRequest httpRequest
     ) {
+        RequestValidationUtils.validateAllowedQueryParams(httpRequest, ALLOWED_TEST_CASE_FILTER_PARAMS);
         List<TestCaseSummaryDto> cases = testingService.getTestCasesForProject(projectId, suiteId, status, priority, currentUser);
         return ResponseEntity.ok(ApiResponse.ok(cases));
     }
@@ -214,8 +222,10 @@ public class TestingController {
             @RequestParam(required = false) DefectSeverity severity,
             @RequestParam(required = false) TestPriority priority,
             @RequestParam(required = false) UUID assigneeId,
-            @AuthenticationPrincipal UserPrincipal currentUser
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            HttpServletRequest httpRequest
     ) {
+        RequestValidationUtils.validateAllowedQueryParams(httpRequest, ALLOWED_DEFECT_FILTER_PARAMS);
         List<DefectSummaryDto> defects = testingService.getDefectsForProject(projectId, status, severity, priority, assigneeId, currentUser);
         return ResponseEntity.ok(ApiResponse.ok(defects));
     }

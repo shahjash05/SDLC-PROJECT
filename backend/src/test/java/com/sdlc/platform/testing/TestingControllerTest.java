@@ -1085,4 +1085,162 @@ class TestingControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.assigneeId").doesNotExist());
     }
+
+    @Test
+    void phase2_combinedFiltersAndQueryValidation_workAccuratelyAndRejectInvalidInputs() throws Exception {
+        // Create two suites in project
+        String suite1Res = mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/test-suites")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Smoke Suite", "description": "Smoke" }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String suite1Id = objectMapper.readTree(suite1Res).get("data").get("id").asText();
+
+        String suite2Res = mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/test-suites")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Regression Suite", "description": "Regression" }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String suite2Id = objectMapper.readTree(suite2Res).get("data").get("id").asText();
+
+        // Create test cases across suites/statuses/priorities
+        String tcTargetRes = mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateTestCaseRequest(
+                                "Target Active High TC", "desc", "pre", "steps", "exp",
+                                TestPriority.HIGH, TestCaseStatus.ACTIVE, UUID.fromString(suite1Id)))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String tcTargetId = objectMapper.readTree(tcTargetRes).get("data").get("id").asText();
+
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateTestCaseRequest(
+                                "Other Suite Active High TC", "desc", "pre", "steps", "exp",
+                                TestPriority.HIGH, TestCaseStatus.ACTIVE, UUID.fromString(suite2Id)))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateTestCaseRequest(
+                                "Same Suite Draft Low TC", "desc", "pre", "steps", "exp",
+                                TestPriority.LOW, TestCaseStatus.DRAFT, UUID.fromString(suite1Id)))))
+                .andExpect(status().isCreated());
+
+        // 1. Combined filters on /test-cases (suiteId + status + priority) match ONLY target case
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .param("suiteId", suite1Id)
+                        .param("status", "ACTIVE")
+                        .param("priority", "HIGH")
+                        .header("Authorization", memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id").value(tcTargetId));
+
+        // 2. Create defects and verify combined filtering (status + severity + priority + assigneeId)
+        String defMatchRes = mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/defects")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateDefectRequest(
+                                "Critical Open Member Defect", "desc", "steps", "exp", "act",
+                                DefectSeverity.CRITICAL, TestPriority.HIGH, DefectStatus.OPEN,
+                                orgMember.getId(), null, null))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String defMatchId = objectMapper.readTree(defMatchRes).get("data").get("id").asText();
+
+        mockMvc.perform(post("/api/v1/projects/" + project.getId() + "/defects")
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateDefectRequest(
+                                "Low Open Owner Defect", "desc", "steps", "exp", "act",
+                                DefectSeverity.LOW, TestPriority.HIGH, DefectStatus.OPEN,
+                                orgOwner.getId(), null, null))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/defects")
+                        .param("status", "OPEN")
+                        .param("severity", "CRITICAL")
+                        .param("priority", "HIGH")
+                        .param("assigneeId", orgMember.getId().toString())
+                        .header("Authorization", memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id").value(defMatchId));
+
+        // 3. Unsupported query params -> 400
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .param("bogus", "123")
+                        .header("Authorization", memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Unsupported query parameter")));
+
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/defects")
+                        .param("sortBy", "hack")
+                        .header("Authorization", memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Unsupported query parameter")));
+
+        // 4. Invalid enum query params and malformed UUID -> 400
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .param("status", "INVALID_TC_STATUS")
+                        .header("Authorization", memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/defects")
+                        .param("severity", "INVALID_SEV")
+                        .header("Authorization", memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .param("suiteId", "not-a-uuid")
+                        .header("Authorization", memberToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Invalid UUID")));
+
+        // 5. Execution durationMs bounds (< 0 and > 86,400,000) -> 400
+        mockMvc.perform(post("/api/v1/test-cases/" + tcTargetId + "/executions")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "status": "PASSED", "actualResult": "OK", "durationMs": -5 }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(post("/api/v1/test-cases/" + tcTargetId + "/executions")
+                        .header("Authorization", memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "status": "PASSED", "actualResult": "OK", "durationMs": 90000000 }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // 6. Cross-organization suiteId passed on test case list -> 403
+        Organization otherOrg = organizationRepository.save(
+                new Organization("Other Org Testing", "other-org-testing", "Other", outsider));
+        organizationMemberRepository.save(new OrganizationMember(otherOrg, outsider, OrgMemberRole.OWNER));
+        Project otherProject = projectRepository.save(
+                new Project(otherOrg, null, "Other Project", "OTH", "Desc", outsider));
+        TestSuite otherSuite = testSuiteRepository.save(
+                new TestSuite(otherProject, "Other Suite", "Desc", outsider));
+
+        mockMvc.perform(get("/api/v1/projects/" + project.getId() + "/test-cases")
+                        .param("suiteId", otherSuite.getId().toString())
+                        .header("Authorization", memberToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
+    }
 }

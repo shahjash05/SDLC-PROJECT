@@ -1,6 +1,8 @@
 package com.sdlc.platform.testing.dto;
 
 import com.sdlc.platform.testing.model.TestExecutionStatus;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -13,6 +15,8 @@ public record ExecuteTestCaseRequest(
 
         String notes,
 
+        @Min(value = 0, message = "Execution duration must be non-negative")
+        @Max(value = 86_400_000, message = "Execution duration cannot exceed 86400000 ms (24 hours)")
         Integer durationMs
 ) {
 }
